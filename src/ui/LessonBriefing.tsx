@@ -15,6 +15,7 @@ import {
   checkLessonPrerequisites,
   getExecutedDiagnosticsForLesson,
 } from '../learning/learningProgress';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface LessonBriefingProps {
   state: DeadAirState;
@@ -29,6 +30,7 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
   onOpenLab,
   onApplyToStory,
 }) => {
+  const { pick } = useLanguage();
   const prereq = checkLessonPrerequisites(state.learning, lesson);
   const isCompleted = state.learning.completedLessonIds.includes(lesson.id);
   const isStoryApplied = state.learning.appliedStoryLessons.includes(lesson.id);
@@ -39,6 +41,8 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
     state.learning,
     lesson.id
   ).length;
+
+  const badgeName = pick(lesson.unlocks.badgeLabel, lesson.unlocks.badgeLabelZh);
 
   return (
     <div className="space-y-5 text-[#E6EDF3]">
@@ -51,25 +55,32 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap">
-              Difficulty {lesson.difficulty}/5
+              {pick(
+                `Difficulty ${lesson.difficulty}/5`,
+                `难度 ${lesson.difficulty}/5`
+              )}
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Source: {lesson.source.repository} ({lesson.source.sectionPath})
+              {pick('Source:', '来源：')} {lesson.source.repository} (
+              {lesson.source.sectionPath})
             </span>
           </div>
           <div className="flex items-center gap-2 whitespace-nowrap">
             {isCompleted ? (
               <span className="text-[#469A6C] font-semibold">
-                MASTERED · 已掌握 ({lesson.unlocks.badgeLabel})
+                {pick(`MASTERED (${badgeName})`, `已掌握（${badgeName}）`)}
               </span>
             ) : prereq.unlocked ? (
               <span className="text-[#D89B3C]">
-                AVAILABLE FOR LAB TRAINING · 可进入实验
+                {pick('AVAILABLE FOR LAB TRAINING', '可进入实验训练')}
               </span>
             ) : (
               <span className="text-[#C94B4B]">
-                LOCKED · 需先完成 {prereq.missingPrerequisiteTitles.join(', ')}
+                {pick(
+                  `LOCKED · Requires ${prereq.missingPrerequisiteTitles.join(', ')}`,
+                  `未解锁 · 需先完成 ${prereq.missingPrerequisiteTitles.join(', ')}`
+                )}
               </span>
             )}
           </div>
@@ -78,14 +89,10 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-xl font-bold tracking-tight text-[#E6EDF3]">
-              {lesson.title} —{' '}
-              <span className="text-[#9FB1C1] font-normal">
-                {lesson.titleZh}
-              </span>
+              {pick(lesson.title, lesson.titleZh)}
             </h2>
             <p className="text-xs font-mono text-[#4FA3B8] mt-1">
-              Unlocks Capability: {lesson.unlocks.badgeLabel} (
-              {lesson.unlocks.badgeLabelZh}) · CLI:{' '}
+              {pick('Unlocks Capability:', '解锁能力：')} {badgeName} · CLI:{' '}
               {lesson.unlocks.tools.join(', ')}
             </p>
           </div>
@@ -97,21 +104,27 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
             className={`shrink-0 self-start xl:self-center flex items-center gap-2 px-4 py-2.5 text-xs font-mono rounded border transition-colors whitespace-nowrap ${
               !prereq.unlocked && !state.debugMode
                 ? 'bg-[#161C22] text-[#647280] border-[#25303B] cursor-not-allowed'
-                : 'bg-[#4FA3B8] text-[#080B0E] font-semibold border-[#4FA3B8] hover:bg-[#65B7CB]'
+                : 'bg-[#4FA3B8] text-[#080B0E] font-semibold border-[#4FA3B8] hover:bg-[#65B7CB] cursor-pointer'
             }`}
           >
             {!prereq.unlocked && !state.debugMode ? (
               <>
                 <Lock className="w-4 h-4" />
-                <span>Prerequisite Locked</span>
+                <span>{pick('Prerequisite Locked', '前置课程未完成')}</span>
               </>
             ) : (
               <>
                 <Cpu className="w-4 h-4" />
                 <span>
                   {isCompleted
-                    ? `Open ${lesson.lab.code} Sandbox (Completed)`
-                    : `Launch ${lesson.lab.code} Interactive Lab (${executedDiagCount}/${lesson.lab.diagnosticActions.length} Diagnostics)`}
+                    ? pick(
+                        `Open ${lesson.lab.code} Sandbox (Completed)`,
+                        `打开 ${lesson.lab.code} 实验沙箱（已通关）`
+                      )
+                    : pick(
+                        `Launch ${lesson.lab.code} Interactive Lab (${executedDiagCount}/${lesson.lab.diagnosticActions.length} Diagnostics)`,
+                        `启动 ${lesson.lab.code} 交互实验（已完成 ${executedDiagCount}/${lesson.lab.diagnosticActions.length} 项诊断）`
+                      )}
                 </span>
               </>
             )}
@@ -121,13 +134,10 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
         {/* Step 1: Narrative Trigger */}
         <div className="p-3.5 bg-[#0A0E12] border-l-2 border-[#D89B3C] rounded-r space-y-1">
           <div className="text-[11px] font-mono uppercase tracking-wider text-[#D89B3C]">
-            1. Story Trigger · 案件调查触发点
+            {pick('1. Story Trigger', '1. 案件调查触发点')}
           </div>
           <p className="text-sm text-[#E6EDF3] leading-relaxed">
-            {lesson.narrativeHook}
-          </p>
-          <p className="text-xs text-[#8B98A5] leading-relaxed">
-            {lesson.narrativeHookZh}
+            {pick(lesson.narrativeHook, lesson.narrativeHookZh)}
           </p>
         </div>
       </div>
@@ -136,9 +146,14 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#8B98A5]">
           <span className="uppercase tracking-wider text-[#4FA3B8]">
-            2. Field Manual Technical Briefing · 核心网络原理简报
+            {pick(
+              '2. Field Manual Technical Briefing',
+              '2. 外勤手册核心原理简报'
+            )}
           </span>
-          <span>Adapted from {lesson.source.sectionTitle}</span>
+          <span>
+            {pick('Adapted from', '改编自')} {lesson.source.sectionTitle}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -150,7 +165,9 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs font-mono text-[#4FA3B8]">
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>CONCEPT 0{idx + 1}</span>
+                  <span>
+                    {pick(`CONCEPT 0${idx + 1}`, `核心概念 0${idx + 1}`)}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span className="text-[#8B98A5] truncate">
                     {concept.keyTerms.join(' / ')}
@@ -158,17 +175,11 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
                 </div>
 
                 <h3 className="text-sm font-semibold text-[#E6EDF3]">
-                  {concept.title}
+                  {pick(concept.title, concept.titleZh)}
                 </h3>
-                <div className="text-xs font-medium text-[#9FB1C1]">
-                  {concept.titleZh}
-                </div>
 
                 <p className="text-xs text-[#C9D6E2] leading-relaxed">
-                  {concept.summary}
-                </p>
-                <p className="text-xs text-[#8B98A5] leading-relaxed">
-                  {concept.summaryZh}
+                  {pick(concept.summary, concept.summaryZh)}
                 </p>
               </div>
 
@@ -178,12 +189,11 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
                 </pre>
                 <div className="p-2.5 bg-[#0D141A] rounded text-xs">
                   <span className="font-mono font-semibold text-[#469A6C]">
-                    FIELD RULE:{' '}
+                    {pick('FIELD RULE: ', '实战法则：')}
                   </span>
-                  <span className="text-[#E6EDF3]">{concept.practicalRule}</span>
-                  <div className="text-[#8B98A5] mt-0.5">
-                    {concept.practicalRuleZh}
-                  </div>
+                  <span className="text-[#E6EDF3]">
+                    {pick(concept.practicalRule, concept.practicalRuleZh)}
+                  </span>
                 </div>
               </div>
             </div>
@@ -196,10 +206,13 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-mono uppercase tracking-wider text-[#469A6C]">
-              3 & 4. Field Investigation Decision · 知识运用 vs 强行试错（双路径后果）
+              {pick(
+                '3 & 4. Field Investigation Decision (Dual-Path Consequence)',
+                '3 & 4. 实战调查抉择（理解原理 vs 强行试错双路径后果）'
+              )}
             </div>
             <p className="text-xs text-[#8B98A5] mt-0.5">
-              Target Node / Artifact:{' '}
+              {pick('Target Node / Artifact:', '目标节点 / 证据：')}{' '}
               <span className="font-mono text-[#E6EDF3]">
                 {lesson.lab.storyApplication.targetHostOrFile}
               </span>
@@ -210,10 +223,15 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
             type="button"
             disabled={!prereq.unlocked && !state.debugMode}
             onClick={() => onOpenLab(lesson.id)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-[#4FA3B8] bg-[#14222B] hover:bg-[#1B2E3A] border border-[#4FA3B8]/40 rounded transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-[#4FA3B8] bg-[#14222B] hover:bg-[#1B2E3A] border border-[#4FA3B8]/40 rounded transition-colors cursor-pointer"
           >
             <Cpu className="w-3.5 h-3.5" />
-            <span>Open {lesson.lab.code} Sandbox</span>
+            <span>
+              {pick(
+                `Open ${lesson.lab.code} Sandbox`,
+                `打开 ${lesson.lab.code} 实验沙箱`
+              )}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -224,25 +242,29 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-[#469A6C] font-semibold">
-                  PATH A · ANALYTICAL MASTERY (理解原理并应用工具)
+                  {pick('PATH A · ANALYTICAL MASTERY', '路径 A · 理解原理并精准应用')}
                 </span>
                 <span className="text-[#8B98A5]">
-                  Suspicion {lesson.lab.storyApplication.analyticalSuspicionDelta}% ·
-                  Exposure {lesson.lab.storyApplication.analyticalExposureDelta}%
+                  {pick('Suspicion', '怀疑度')}{' '}
+                  {lesson.lab.storyApplication.analyticalSuspicionDelta}% ·{' '}
+                  {pick('Exposure', '暴露度')}{' '}
+                  {lesson.lab.storyApplication.analyticalExposureDelta}%
                 </span>
               </div>
               <div className="text-sm font-semibold text-[#E6EDF3]">
-                {lesson.lab.storyApplication.actionLabel}
-              </div>
-              <div className="text-xs text-[#9FB1C1]">
-                {lesson.lab.storyApplication.actionLabelZh}
+                {pick(
+                  lesson.lab.storyApplication.actionLabel,
+                  lesson.lab.storyApplication.actionLabelZh
+                )}
               </div>
               <div className="text-xs font-mono text-[#4FA3B8]">
                 $ {lesson.lab.storyApplication.analyticalCommand}
               </div>
               <p className="text-xs text-[#8B98A5] pt-1">
-                {lesson.lab.storyApplication.analyticalOutcome} (
-                {lesson.lab.storyApplication.analyticalOutcomeZh})
+                {pick(
+                  lesson.lab.storyApplication.analyticalOutcome,
+                  lesson.lab.storyApplication.analyticalOutcomeZh
+                )}
               </p>
             </div>
 
@@ -255,23 +277,35 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
                   ? 'bg-[#152821] text-[#469A6C] border-[#469A6C]/40 cursor-default'
                   : !isCompleted && !state.debugMode
                   ? 'bg-[#141A20] text-[#667584] border-[#242F3A] cursor-not-allowed'
-                  : 'bg-[#469A6C] text-[#080B0E] font-semibold border-[#469A6C] hover:bg-[#57AE7F]'
+                  : 'bg-[#469A6C] text-[#080B0E] font-semibold border-[#469A6C] hover:bg-[#57AE7F] cursor-pointer'
               }`}
             >
               {isStoryApplied ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Capability Applied to Case · 已完成精准取证</span>
+                  <span>
+                    {pick('Capability Applied to Case', '已完成精准取证并应用于案件')}
+                  </span>
                 </>
               ) : !isCompleted && !state.debugMode ? (
                 <>
                   <Lock className="w-3.5 h-3.5" />
-                  <span>Complete {lesson.lab.code} First to Unlock</span>
+                  <span>
+                    {pick(
+                      `Complete ${lesson.lab.code} First to Unlock`,
+                      `请先完成 ${lesson.lab.code} 实验以解锁`
+                    )}
+                  </span>
                 </>
               ) : (
                 <>
                   <Terminal className="w-3.5 h-3.5" />
-                  <span>Execute {lesson.unlocks.badgeLabel} on Case</span>
+                  <span>
+                    {pick(
+                      `Execute ${badgeName} on Case`,
+                      `在案件中应用「${badgeName}」`
+                    )}
+                  </span>
                 </>
               )}
             </button>
@@ -282,25 +316,29 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-[#C94B4B] font-semibold">
-                  PATH B · UNVERIFIED BRUTE-FORCE (不学原理强行操作)
+                  {pick('PATH B · UNVERIFIED BRUTE-FORCE', '路径 B · 跳过原理强行操作')}
                 </span>
                 <span className="text-[#E07A7A]">
-                  Suspicion +{lesson.lab.storyApplication.bruteForceSuspicionDelta}% ·
-                  Exposure +{lesson.lab.storyApplication.bruteForceExposureDelta}%
+                  {pick('Suspicion', '怀疑度')} +
+                  {lesson.lab.storyApplication.bruteForceSuspicionDelta}% ·{' '}
+                  {pick('Exposure', '暴露度')} +
+                  {lesson.lab.storyApplication.bruteForceExposureDelta}%
                 </span>
               </div>
               <div className="text-sm font-semibold text-[#E6EDF3]">
-                Bypass {lesson.unlocks.badgeLabel} & Force Raw Action
-              </div>
-              <div className="text-xs text-[#9FB1C1]">
-                跳过原理验证直接执行高噪操作（触发企业安全监控或蜜罐告警）
+                {pick(
+                  `Bypass ${badgeName} & Force Raw Action`,
+                  `跳过「${badgeName}」验证并直接执行高噪操作`
+                )}
               </div>
               <div className="text-xs font-mono text-[#E07A7A]">
                 $ {lesson.lab.storyApplication.bruteForceCommand}
               </div>
               <p className="text-xs text-[#8B98A5] pt-1">
-                {lesson.lab.storyApplication.bruteForceOutcome} (
-                {lesson.lab.storyApplication.bruteForceOutcomeZh})
+                {pick(
+                  lesson.lab.storyApplication.bruteForceOutcome,
+                  lesson.lab.storyApplication.bruteForceOutcomeZh
+                )}
               </p>
             </div>
 
@@ -311,16 +349,19 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
               className={`w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-mono rounded border transition-colors ${
                 isBruteForced || isStoryApplied
                   ? 'bg-[#1D1517] text-[#6E5559] border-[#2E2023] cursor-not-allowed'
-                  : 'bg-[#291518] text-[#E07A7A] border-[#C94B4B]/50 hover:bg-[#381C20]'
+                  : 'bg-[#291518] text-[#E07A7A] border-[#C94B4B]/50 hover:bg-[#381C20] cursor-pointer'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>
                 {isBruteForced
-                  ? 'Unverified Penalty Logged · 已记录强行操作后果'
+                  ? pick('Unverified Penalty Logged', '已记录强行操作后果')
                   : isStoryApplied
-                  ? 'Resolved Cleanly via Capability'
-                  : 'Force Unverified Operation (High Risk)'}
+                  ? pick('Resolved Cleanly via Capability', '已通过精准能力安全解决')
+                  : pick(
+                      'Force Unverified Operation (High Risk)',
+                      '强行执行未经验证的操作（高风险）'
+                    )}
               </span>
             </button>
           </div>
@@ -332,12 +373,15 @@ export const LessonBriefing: React.FC<LessonBriefingProps> = ({
         <div className="flex items-center gap-2">
           <GitBranch className="w-3.5 h-3.5 text-[#4FA3B8] shrink-0" />
           <span>
-            SOURCE: {lesson.source.repository} (fork: {lesson.source.fork}) ·{' '}
-            {lesson.source.sectionPath}
+            {pick('SOURCE:', '知识来源：')} {lesson.source.repository} (fork:{' '}
+            {lesson.source.fork}) · {lesson.source.sectionPath}
           </span>
         </div>
         <span className="text-[#469A6C]">
-          STATUS: {lesson.reviewStatus.toUpperCase()} · EDUCATIONAL ADAPTATION
+          {pick(
+            `STATUS: ${lesson.reviewStatus.toUpperCase()} · EDUCATIONAL ADAPTATION`,
+            `状态：${lesson.reviewStatus.toUpperCase()} · 开源教学改编`
+          )}
         </span>
       </div>
     </div>

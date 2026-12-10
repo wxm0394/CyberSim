@@ -32,6 +32,7 @@ import {
   filterLessonsByTrackAndCategory,
   hasUnlockedCapability,
 } from '../learning/learningProgress';
+import { useLanguage } from '../i18n/LanguageContext';
 import { LessonBriefing } from './LessonBriefing';
 import { NetworkLabModal } from './NetworkLabModal';
 
@@ -60,6 +61,7 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
   onApplyToStory,
   onCloseOverlay,
 }) => {
+  const { pick } = useLanguage();
   const [showSourceRegistry, setShowSourceRegistry] = useState(false);
 
   const activeTrack: SourceTrackFilter =
@@ -100,31 +102,37 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
           <div className="flex items-center gap-2 text-xs font-mono text-[#4FA3B8]">
             <BookOpen className="w-3.5 h-3.5" />
             <span>
-              ELI WARD&apos;S FIELD MANUAL — GREYOS 6.4 · DUAL-SOURCE KNOWLEDGE &amp; LAB DATABASE
+              {pick(
+                "ELI WARD'S FIELD MANUAL — GREYOS 6.4 · DUAL-SOURCE KNOWLEDGE & LAB DATABASE",
+                'ELI WARD 外勤技术手册 — GREYOS 6.4 · 双轨知识库与交互实验台'
+              )}
             </span>
           </div>
           <p className="text-xs text-[#8B98A5]">
-            Track I:{' '}
+            {pick('Track I:', '轨道 I：')}{' '}
             <span className="font-mono text-[#C9D6E2]">hoochanlon/fq-book</span>{' '}
-            (Levels 01–07) · Track II:{' '}
+            {pick('(Levels 01–07)', '（第 01–07 关）')} ·{' '}
+            {pick('Track II:', '轨道 II：')}{' '}
             <span className="font-mono text-[#C9D6E2]">
               Lauren-Bitten/CyberSecurity-Projects
             </span>{' '}
-            (Levels 08–12)
+            {pick('(Levels 08–12)', '（第 08–12 关）')}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="text-xs font-mono text-[#8B98A5] mr-2">
             <span>
-              Labs Mastered: {state.learning.completedLessonIds.length}/
+              {pick('Labs Mastered:', '已掌握实验：')}{' '}
+              {state.learning.completedLessonIds.length}/
               {ALL_LEARNING_LESSONS.length}
             </span>
             <span aria-hidden="true" className="mx-1.5">
               ·
             </span>
             <span className="text-[#469A6C]">
-              Capabilities: {state.learning.unlockedCapabilities.length}/
+              {pick('Capabilities:', '已解锁能力：')}{' '}
+              {state.learning.unlockedCapabilities.length}/
               {allCapabilities.length}
             </span>
           </div>
@@ -138,8 +146,8 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
             <GitBranch className="w-3.5 h-3.5 text-[#4FA3B8]" />
             <span>
               {showSourceRegistry
-                ? 'Back to Field Manual'
-                : 'Source & Curation Registry'}
+                ? pick('Back to Field Manual', '返回外勤手册')
+                : pick('Source & Curation Registry', '知识来源与开源致谢')}
             </span>
           </button>
 
@@ -147,11 +155,11 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
             <button
               type="button"
               onClick={onCloseOverlay}
-              aria-label="Close Field Manual"
+              aria-label={pick('Close Field Manual', '关闭外勤手册')}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-[#8B98A5] hover:text-[#E6EDF3] bg-[#182028] hover:bg-[#222C37] border border-[#2C3947] rounded transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Close [M]</span>
+              <span>{pick('Close [M]', '关闭 [M]')}</span>
             </button>
           )}
         </div>
@@ -162,7 +170,7 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 text-xs font-mono text-[#8B98A5] uppercase tracking-wider mr-1">
             <Layers className="w-3.5 h-3.5 text-[#4FA3B8]" />
-            <span>Source Track · 知识来源轨道:</span>
+            <span>{pick('Source Track:', '知识来源轨道：')}</span>
           </span>
           {SOURCE_TRACK_DESCRIPTORS.map((track) => {
             const isActive = activeTrack === track.id;
@@ -178,20 +186,23 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                     : 'bg-[#121820] border-[#222D38] text-[#9FB1C1] hover:text-[#E6EDF3] hover:border-[#344454]'
                 }`}
               >
-                {track.label}
+                {pick(track.label, track.labelZh)}
               </button>
             );
           })}
         </div>
         <div className="text-[11px] font-mono text-[#8B98A5]">
-          Showing {visibleLessons.length} of {ALL_LEARNING_LESSONS.length} modules
+          {pick(
+            `Showing ${visibleLessons.length} of ${ALL_LEARNING_LESSONS.length} modules`,
+            `当前显示 ${visibleLessons.length} / ${ALL_LEARNING_LESSONS.length} 个模块`
+          )}
         </div>
       </div>
 
       {/* Unlocked Capabilities Matrix Bar */}
       <div className="px-5 py-2 bg-[#0C1015] border-b border-[#1E2832] flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs font-mono">
         <span className="text-[#8B98A5] uppercase tracking-wider">
-          Capabilities:
+          {pick('Capabilities:', '战术能力：')}
         </span>
         {allCapabilities.map((cap) => {
           const unlocked = hasUnlockedCapability(state.learning, cap.id);
@@ -205,14 +216,17 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                   ? 'text-[#469A6C] hover:text-[#65B889] font-semibold'
                   : 'text-[#647280] hover:text-[#9FB1C1]'
               }`}
-              title={`${cap.name} (${cap.nameZh}) [CLI: ${cap.cliCommand}]: ${cap.investigationEffect}`}
+              title={`${pick(cap.name, cap.nameZh)} [CLI: ${cap.cliCommand}]: ${pick(
+                cap.investigationEffect,
+                cap.investigationEffectZh
+              )}`}
             >
               {unlocked ? (
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               ) : (
                 <Lock className="w-3 h-3 shrink-0" />
               )}
-              <span>{cap.name}</span>
+              <span>{pick(cap.name, cap.nameZh)}</span>
             </button>
           );
         })}
@@ -230,7 +244,7 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
               : 'bg-[#151C24] text-[#9FB1C1] hover:text-[#E6EDF3]'
           }`}
         >
-          All Categories ({trackLessonCount})
+          {pick(`All Categories (${trackLessonCount})`, `全部分类 (${trackLessonCount})`)}
         </button>
         {visibleCategories.map((cat) => {
           const active = state.learning.activeCategoryFilter === cat.id;
@@ -246,7 +260,7 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                   : 'bg-[#151C24] text-[#9FB1C1] hover:text-[#E6EDF3]'
               }`}
             >
-              {cat.label} · {cat.labelZh}
+              {pick(cat.label, cat.labelZh)}
             </button>
           );
         })}
@@ -259,19 +273,26 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
             {/* Track I Attribution Card */}
             <div className="p-4 bg-[#10161D] border border-[#24303C] rounded space-y-2">
               <div className="text-xs font-mono text-[#4FA3B8] uppercase">
-                TRACK I SOURCE ATTRIBUTION · 网络与互联网基础（Levels 01–07）
+                {pick(
+                  'TRACK I SOURCE ATTRIBUTION · NETWORK & INTERNET (Levels 01–07)',
+                  '轨道 I 来源说明 · 网络与互联网基础（第 01–07 关）'
+                )}
               </div>
               <h3 className="text-sm font-semibold text-[#E6EDF3]">
-                {FQ_BOOK_ATTRIBUTION_HEADER.title}
+                {pick(
+                  'TRACK I — Connecting to the Internet (hoochanlon/fq-book)',
+                  FQ_BOOK_ATTRIBUTION_HEADER.title
+                )}
               </h3>
               <p className="text-xs text-[#C9D6E2] leading-relaxed">
-                {FQ_BOOK_ATTRIBUTION_HEADER.creditNotice}
-              </p>
-              <p className="text-xs text-[#8B98A5] leading-relaxed">
-                {FQ_BOOK_ATTRIBUTION_HEADER.creditNoticeZh}
+                {pick(
+                  FQ_BOOK_ATTRIBUTION_HEADER.creditNotice,
+                  FQ_BOOK_ATTRIBUTION_HEADER.creditNoticeZh
+                )}
               </p>
               <div className="text-xs font-mono text-[#4FA3B8] pt-1">
-                Upstream: {FQ_BOOK_ATTRIBUTION_HEADER.upstreamRepository} · Fork:{' '}
+                {pick('Upstream:', '上游仓库：')}{' '}
+                {FQ_BOOK_ATTRIBUTION_HEADER.upstreamRepository} · Fork:{' '}
                 {FQ_BOOK_ATTRIBUTION_HEADER.forkRepository}
               </div>
             </div>
@@ -279,21 +300,25 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
             {/* Track II Attribution Card */}
             <div className="p-4 bg-[#10161D] border border-[#469A6C]/40 rounded space-y-2">
               <div className="text-xs font-mono text-[#469A6C] uppercase">
-                TRACK II SOURCE ATTRIBUTION · 战术安全工程与反取证（Levels 08–12）
+                {pick(
+                  'TRACK II SOURCE ATTRIBUTION · TACTICAL SECURITY (Levels 08–12)',
+                  '轨道 II 来源说明 · 战术安全工程与反取证（第 08–12 关）'
+                )}
               </div>
               <h3 className="text-sm font-semibold text-[#E6EDF3]">
                 {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.title}
               </h3>
               <p className="text-xs text-[#C9D6E2] leading-relaxed">
-                {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.creditNotice}
-              </p>
-              <p className="text-xs text-[#8B98A5] leading-relaxed">
-                {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.creditNoticeZh}
+                {pick(
+                  CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.creditNotice,
+                  CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.creditNoticeZh
+                )}
               </p>
               <div className="text-xs font-mono text-[#469A6C] pt-1">
-                Source: {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.forkRepository} ·
-                Upstream: {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.upstreamRepository} ·
-                License: {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.license}
+                {pick('Source:', '来源：')}{' '}
+                {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.forkRepository} ·{' '}
+                {pick('Upstream:', '上游：')}{' '}
+                {CYBERSEC_PROJECTS_ATTRIBUTION_HEADER.upstreamRepository}
               </div>
             </div>
           </div>
@@ -306,8 +331,11 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
               >
                 <div className="flex items-center justify-between text-xs font-mono gap-2">
                   <span className="text-[#4FA3B8] truncate">
-                    [{entry.sourceTrack === 'network_internet' ? 'TRACK I' : 'TRACK II'}]{' '}
-                    {entry.sectionPath}
+                    [
+                    {entry.sourceTrack === 'network_internet'
+                      ? pick('TRACK I', '轨道 I')
+                      : pick('TRACK II', '轨道 II')}
+                    ] {entry.sectionPath}
                   </span>
                   <span
                     className={
@@ -324,9 +352,8 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                 <div className="text-sm font-semibold text-[#E6EDF3]">
                   {entry.sectionTitle}
                 </div>
-                <p className="text-xs text-[#9FB1C1]">{entry.adaptationNote}</p>
-                <p className="text-xs text-[#8B98A5]">
-                  {entry.adaptationNoteZh}
+                <p className="text-xs text-[#9FB1C1]">
+                  {pick(entry.adaptationNote, entry.adaptationNoteZh)}
                 </p>
               </div>
             ))}
@@ -337,7 +364,10 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
           {/* Left Lesson List (4 cols) */}
           <div className="lg:col-span-4 border-r border-[#1E2832] overflow-y-auto p-3.5 space-y-2.5 bg-[#0A0E12]">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#8B98A5] px-1">
-              Curriculum Modules &amp; Interactive Labs ({visibleLessons.length})
+              {pick(
+                `Curriculum Modules & Interactive Labs (${visibleLessons.length})`,
+                `课程模块与交互实验 (${visibleLessons.length})`
+              )}
             </div>
             {visibleLessons.map((lesson) => {
               const isSelected = lesson.id === selectedLesson.id;
@@ -377,27 +407,28 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                       {isCompleted ? (
                         <span className="text-[#469A6C] flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{isApplied ? 'APPLIED' : 'MASTERED'}</span>
+                          <span>
+                            {isApplied
+                              ? pick('APPLIED', '已应用')
+                              : pick('MASTERED', '已掌握')}
+                          </span>
                         </span>
                       ) : !prereq.unlocked ? (
                         <span className="text-[#C94B4B] flex items-center gap-1">
                           <Lock className="w-3 h-3" />
-                          <span>LOCKED</span>
+                          <span>{pick('LOCKED', '未解锁')}</span>
                         </span>
                       ) : (
                         <span className="text-[#D89B3C] flex items-center gap-1">
                           <Cpu className="w-3 h-3" />
-                          <span>READY</span>
+                          <span>{pick('READY', '可学习')}</span>
                         </span>
                       )}
                     </span>
                   </div>
 
                   <div className="text-sm font-semibold text-[#E6EDF3]">
-                    {lesson.title} —{' '}
-                    <span className="text-[#9FB1C1] font-normal">
-                      {lesson.titleZh}
-                    </span>
+                    {pick(lesson.title, lesson.titleZh)}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#8B98A5]">
@@ -408,7 +439,9 @@ export const KnowledgeCodex: React.FC<KnowledgeCodexProps> = ({
                       </span>
                     </span>
                     <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#151C24] text-[#9FB1C1] shrink-0">
-                      {lesson.sourceTrack === 'network_internet' ? 'Track I' : 'Track II'}
+                      {lesson.sourceTrack === 'network_internet'
+                        ? pick('Track I', '轨道 I')
+                        : pick('Track II', '轨道 II')}
                     </span>
                   </div>
                 </button>

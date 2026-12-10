@@ -11,6 +11,7 @@ import {
 import { ALL_LEARNING_LESSONS } from '../data/learningMissions';
 import { KnowledgeCodex } from '../ui/KnowledgeCodex';
 import { ForensicTimelineView } from '../components/ForensicTimelineView';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   FolderOpen,
   Terminal as TerminalIcon,
@@ -68,6 +69,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
   onApplyLessonToStory,
   onClose,
 }) => {
+  const { pick, translateEmail, translatePrivilege } = useLanguage();
   const [cmdInput, setCmdInput] = useState('');
   const [selectedFilePath, setSelectedFilePath] = useState<string>(
     state.files[0]?.path ||
@@ -96,27 +98,60 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
     setCmdInput('');
   };
 
+  // Terminal CLI commands stay strictly in English; only UI hints are localized
   const quickCommands = [
-    { label: 'ls', cmd: 'ls' },
-    { label: 'netmap (Network Hosts)', cmd: 'netmap' },
-    { label: 'manual (Field Manual CLI)', cmd: 'manual' },
-    { label: 'cat ntp_override.conf', cmd: 'cat ntp_override.conf' },
-    { label: 'cat access_0427.log', cmd: 'cat access_0427.log' },
-    { label: 'cat auth_shadow.dump', cmd: 'cat auth_shadow.dump' },
+    { label: 'ls', cmd: 'ls', testId: 'ls' },
+    {
+      label: pick('netmap (Network Hosts)', 'netmap（查看网络主机）'),
+      cmd: 'netmap',
+      testId: 'netmap',
+    },
+    {
+      label: pick('manual (Field Manual CLI)', 'manual（外勤手册命令）'),
+      cmd: 'manual',
+      testId: 'manual',
+    },
+    {
+      label: 'cat ntp_override.conf',
+      cmd: 'cat ntp_override.conf',
+      testId: 'cat',
+    },
+    {
+      label: 'cat access_0427.log',
+      cmd: 'cat access_0427.log',
+      testId: 'cat-access',
+    },
+    {
+      label: 'cat auth_shadow.dump',
+      cmd: 'cat auth_shadow.dump',
+      testId: 'cat-shadow',
+    },
     {
       label: 'cat lantern_schema_brief.txt',
       cmd: 'cat lantern_schema_brief.txt',
+      testId: 'cat-lantern',
     },
-    { label: 'verify (Correlate Timeline)', cmd: 'verify' },
     {
-      label: 'probe 10.88.14.9 (Enclave Probe)',
+      label: pick('verify (Correlate Timeline)', 'verify（串联时间线）'),
+      cmd: 'verify',
+      testId: 'verify',
+    },
+    {
+      label: pick('probe 10.88.14.9 (Enclave Probe)', 'probe 10.88.14.9（探测隔离区）'),
       cmd: 'probe 10.88.14.9',
+      testId: 'probe',
     },
     {
-      label: 'cat lantern_auth_audit.db (MOTH Vault)',
+      label: pick(
+        'cat lantern_auth_audit.db (MOTH Vault)',
+        'cat lantern_auth_audit.db（MOTH 归档库）'
+      ),
       cmd: 'cat /home/eli/archive_vault/lantern_auth_audit.db',
+      testId: 'cat-vault',
     },
   ];
+
+  const localizedActiveEmail = activeEmail ? translateEmail(activeEmail) : null;
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 md:p-6">
@@ -129,11 +164,14 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
           <div className="flex items-center gap-3">
             <span className="w-2.5 h-2.5 rounded-full bg-[#4FA3B8]" />
             <span className="font-mono text-xs tracking-[0.18em] text-[#E3E7EB] uppercase">
-              GreyOS 6.4 LTS · ELI WARD WORKSTATION (eli@apt4b-node)
+              {pick(
+                'GreyOS 6.4 LTS · ELI WARD WORKSTATION (eli@apt4b-node)',
+                'GreyOS 6.4 LTS · ELI WARD 取证工作站 (eli@apt4b-node)'
+              )}
             </span>
           </div>
 
-          {/* 5 Desktop Application Switcher Tabs */}
+          {/* 6 Desktop Application Switcher Tabs */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -146,7 +184,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               }`}
             >
               <FolderOpen className="w-3.5 h-3.5" />
-              <span>File Manager</span>
+              <span>{pick('File Manager', '文件管理器')}</span>
             </button>
 
             <button
@@ -160,7 +198,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               }`}
             >
               <TerminalIcon className="w-3.5 h-3.5" />
-              <span>Forensic Terminal</span>
+              <span>{pick('Forensic Terminal', '取证终端')}</span>
             </button>
 
             <button
@@ -175,7 +213,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
             >
               <Network className="w-3.5 h-3.5" />
               <span>
-                Network &amp; Host Ops ({state.flags.compromised_hosts_count}/3)
+                {pick(
+                  `Network & Host Ops (${state.flags.compromised_hosts_count}/3)`,
+                  `网络与主机渗透 (${state.flags.compromised_hosts_count}/3)`
+                )}
               </span>
             </button>
 
@@ -191,7 +232,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
             >
               <Clock className="w-3.5 h-3.5" />
               <span>
-                Timeline Correlation ({state.flags.evidence_count}/6)
+                {pick(
+                  `Timeline Correlation (${state.flags.evidence_count}/6)`,
+                  `时间线串联 (${state.flags.evidence_count}/6)`
+                )}
               </span>
             </button>
 
@@ -206,7 +250,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Mail Client</span>
+              <span>{pick('Mail Client', '邮件客户端')}</span>
             </button>
 
             <button
@@ -221,9 +265,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>
-                Field Manual &amp; NetLab (
-                {state.learning.completedLessonIds.length}/
-                {ALL_LEARNING_LESSONS.length})
+                {pick(
+                  `Field Manual & NetLab (${state.learning.completedLessonIds.length}/${ALL_LEARNING_LESSONS.length})`,
+                  `外勤手册与实验台 (${state.learning.completedLessonIds.length}/${ALL_LEARNING_LESSONS.length})`
+                )}
               </span>
             </button>
 
@@ -234,7 +279,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               className="ml-1 px-2.5 py-1.5 rounded border border-white/15 hover:border-[#C94B4B] text-xs font-mono text-[#8E98A4] hover:text-[#E3E7EB] flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <X className="w-3.5 h-3.5" />
-              <span>STEP BACK FROM DESK</span>
+              <span>{pick('STEP BACK FROM DESK', '离开工作站')}</span>
             </button>
           </div>
         </div>
@@ -246,7 +291,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
             <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
               <div className="md:col-span-5 border-r border-white/10 bg-[#0C1117] p-4 overflow-y-auto space-y-2">
                 <div className="text-xs font-mono uppercase tracking-wider text-[#4FA3B8] mb-2">
-                  LOCAL FILESYSTEM · 点击文件立即执行取证分析
+                  {pick(
+                    'LOCAL FILESYSTEM · CLICK A FILE TO RUN FORENSIC ANALYSIS',
+                    '本地文件系统 · 点击文件立即执行取证分析'
+                  )}
                 </div>
                 {state.files.map((file) => {
                   const isSelected = activeFile?.path === file.path;
@@ -306,14 +354,21 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       <div className="text-right font-mono text-[11px] text-[#8E98A4] shrink-0 tabular-nums">
                         <div>{file.size}</div>
                         {!access.allowed ? (
-                          <div className="text-[#D89B3C]">LOCKED</div>
+                          <div className="text-[#D89B3C]">
+                            {pick('LOCKED', '已加密')}
+                          </div>
                         ) : isDiscovered ? (
                           <div className="text-[#469A6C] flex items-center justify-end gap-1">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>{file.unlocksEvidenceId || 'VERIFIED'}</span>
+                            <span>
+                              {file.unlocksEvidenceId ||
+                                pick('VERIFIED', '已核验')}
+                            </span>
                           </div>
                         ) : (
-                          <div className="text-[#4FA3B8]">UNINSPECTED</div>
+                          <div className="text-[#4FA3B8]">
+                            {pick('UNINSPECTED', '未检视')}
+                          </div>
                         )}
                       </div>
                     </button>
@@ -330,8 +385,9 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                           {activeFile.path}
                         </div>
                         <div className="text-xs font-mono text-[#8E98A4] mt-0.5 tabular-nums">
-                          MODIFIED: {activeFile.modifiedAt} · SIZE:{' '}
-                          {activeFile.size}
+                          {pick('MODIFIED:', '修改时间：')}{' '}
+                          {activeFile.modifiedAt} ·{' '}
+                          {pick('SIZE:', '大小：')} {activeFile.size}
                         </div>
                       </div>
                       <button
@@ -341,8 +397,8 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                         className="px-3.5 py-1.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] text-[#080B0E] font-mono font-semibold text-xs uppercase cursor-pointer"
                       >
                         {activeFileAccess.allowed
-                          ? 'LOG FORENSIC ARTIFACT'
-                          : 'VERIFY ACCESS PERMISSIONS'}
+                          ? pick('LOG FORENSIC ARTIFACT', '登记为取证证据')
+                          : pick('VERIFY ACCESS PERMISSIONS', '校验访问权限')}
                       </button>
                     </div>
 
@@ -354,13 +410,19 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       <div className="p-5 rounded border border-[#C94B4B]/50 bg-[#C94B4B]/10 text-xs font-mono text-[#E3E7EB] space-y-2">
                         <div className="text-[#C94B4B] font-semibold uppercase flex items-center gap-2">
                           <Lock className="w-4 h-4" />
-                          <span>ENCRYPTED VOLUME / ACCESS RESTRICTED</span>
+                          <span>
+                            {pick(
+                              'ENCRYPTED VOLUME / ACCESS RESTRICTED',
+                              '加密卷 · 访问受限'
+                            )}
+                          </span>
                         </div>
                         <p className="text-[#C2CAD3]">
-                          {activeFileAccess.error}
-                        </p>
-                        <p className="text-[#8E98A4]">
-                          访问受限：必须先在 24 小时自助洗衣房与 Nadia Park 完成交谈并获取归档解密密钥（moth_archive.key），随后在深夜归来场景（03:12 AM）解锁此数据库。
+                          {pick(
+                            activeFileAccess.error ||
+                              'Access restricted: Meet Nadia Park at the 24-Hour Coin Laundry to obtain moth_archive.key, then return to Apt 4B at 03:12 AM to decrypt this vault.',
+                            '访问受限：必须先在 24 小时自助洗衣房与 Nadia Park 完成交谈并获取归档解密密钥（moth_archive.key），随后在深夜归来场景（03:12 AM）解锁此数据库。'
+                          )}
                         </p>
                       </div>
                     )}
@@ -376,13 +438,13 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               {/* Quick Forensic Command Strip */}
               <div className="px-4 py-2.5 bg-[#0E141B] border-b border-white/10 flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-mono text-[#8E98A4] mr-1">
-                  QUICK SHELL:
+                  {pick('QUICK SHELL:', '快捷命令：')}
                 </span>
                 {quickCommands.map((qc) => (
                   <button
                     key={qc.cmd}
                     type="button"
-                    data-testid={`quick-cmd-${qc.label.split(' ')[0]}`}
+                    data-testid={`quick-cmd-${qc.testId}`}
                     onClick={() => onExecuteCommand(qc.cmd)}
                     className="px-2.5 py-1 rounded border border-[#4FA3B8]/40 bg-[#12171D] hover:bg-[#4FA3B8]/20 text-[11px] font-mono text-[#E3E7EB] transition cursor-pointer"
                   >
@@ -429,7 +491,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                   data-testid="terminal-input"
                   value={cmdInput}
                   onChange={(e) => setCmdInput(e.target.value)}
-                  placeholder="Type netmap, nmap <ip>, exploit <ip>, logs <ip>, pivot, scrub, dump, cat <file>, verify, or help..."
+                  placeholder={pick(
+                    'Type netmap, nmap <ip>, exploit <ip>, logs <ip>, pivot, scrub, dump, cat <file>, verify, or help...',
+                    '输入英文命令：netmap, nmap <ip>, exploit <ip>, logs <ip>, pivot, scrub, dump, cat <file>, verify 或 help...'
+                  )}
                   className="flex-1 bg-transparent text-xs font-mono text-[#E3E7EB] focus:outline-none"
                 />
                 <button
@@ -438,7 +503,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                   className="px-3 py-1 rounded bg-[#4FA3B8] text-[#080B0E] font-mono font-semibold text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <Send className="w-3 h-3" />
-                  <span>RUN</span>
+                  <span>{pick('RUN', '执行')}</span>
                 </button>
               </form>
             </div>
@@ -451,7 +516,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
               <div className="md:col-span-5 border-r border-white/10 bg-[#0C1117] p-4 overflow-y-auto space-y-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-[#4FA3B8]">
-                    GREYHAVEN VIRTUAL SUBNET TOPOLOGY · 虚拟网络节点
+                    {pick(
+                      'GREYHAVEN VIRTUAL SUBNET TOPOLOGY',
+                      '灰港虚拟子网拓扑节点'
+                    )}
                   </div>
                   <button
                     type="button"
@@ -459,14 +527,19 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                     onClick={() => onExecuteCommand('netmap')}
                     className="px-2 py-1 rounded border border-[#4FA3B8]/40 bg-[#12171D] hover:bg-[#4FA3B8]/20 text-[10px] font-mono text-[#E3E7EB] cursor-pointer"
                   >
-                    RUN NETMAP
+                    {pick('RUN netmap', '运行 netmap')}
                   </button>
                 </div>
 
                 {/* Tactical Counter-Surveillance Status Banner */}
                 <div className="p-3 rounded border border-white/10 bg-[#080B0E] text-[11px] font-mono space-y-1 tabular-nums">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#8E98A4]">PROXY TUNNEL (172.16.40.12)</span>
+                    <span className="text-[#8E98A4]">
+                      {pick(
+                        'PROXY TUNNEL (172.16.40.12)',
+                        '暗光纤代理隧道 (172.16.40.12)'
+                      )}
+                    </span>
                     <span
                       className={
                         state.flags.relay_tunnel_active
@@ -475,12 +548,17 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       }
                     >
                       {state.flags.relay_tunnel_active
-                        ? 'MASKED (-10% EXP)'
-                        : 'UNMASKED FIBER'}
+                        ? pick('MASKED (-10% EXP)', '已伪装（暴露 -10%）')
+                        : pick('UNMASKED FIBER', '直连未伪装')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#8E98A4]">CAMERA #04 NVRAM (10.40.4.18)</span>
+                    <span className="text-[#8E98A4]">
+                      {pick(
+                        'CAMERA #04 NVRAM (10.40.4.18)',
+                        '04 号监控缓存 (10.40.4.18)'
+                      )}
+                    </span>
                     <span
                       className={
                         state.flags.camera_scrubbed
@@ -489,12 +567,17 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       }
                     >
                       {state.flags.camera_scrubbed
-                        ? 'SCRUBBED (SAFE)'
-                        : 'WATCHLIST ACTIVE'}
+                        ? pick('SCRUBBED (SAFE)', '已抹除（安全）')
+                        : pick('WATCHLIST ACTIVE', '监控名单活跃')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#8E98A4]">KEYRING FORGERY (10.88.4.22)</span>
+                    <span className="text-[#8E98A4]">
+                      {pick(
+                        'KEYRING FORGERY (10.88.4.22)',
+                        '密钥环伪造反证 (10.88.4.22)'
+                      )}
+                    </span>
                     <span
                       className={
                         state.flags.counter_proof_secured
@@ -503,8 +586,8 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       }
                     >
                       {state.flags.counter_proof_secured
-                        ? 'M_HALE_SEC_01 LOGGED'
-                        : 'UNDISCOVERED'}
+                        ? pick('M_HALE_SEC_01 LOGGED', '已固定 M_HALE_SEC_01')
+                        : pick('UNDISCOVERED', '尚未发现')}
                     </span>
                   </div>
                 </div>
@@ -543,7 +626,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                               {host.ip} · {host.hostname}
                             </div>
                             <div className="text-[11px] text-[#8E98A4] truncate">
-                              {host.role} / {host.roleZh}
+                              {pick(host.role, host.roleZh)}
                             </div>
                           </div>
                         </div>
@@ -557,14 +640,14 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                                 : 'text-[#D89B3C]'
                             }
                           >
-                            {host.privilege}
+                            {translatePrivilege(host.privilege)}
                           </div>
                           <div className="text-[#8E98A4]">
                             {host.actionCompleted
-                              ? 'OP DONE'
+                              ? pick('OP DONE', '已完成')
                               : host.scanned
-                              ? 'SCANNED'
-                              : 'UNSCANNED'}
+                              ? pick('SCANNED', '已扫描')
+                              : pick('UNSCANNED', '未扫描')}
                           </div>
                         </div>
                       </div>
@@ -579,16 +662,15 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                 <div className="border-b border-white/10 pb-3 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-mono text-[#4FA3B8]">
-                      TARGET NODE: {activeHost.ip} ({activeHost.hostname})
+                      {pick('TARGET NODE:', '目标节点：')} {activeHost.ip} (
+                      {activeHost.hostname})
                     </div>
                     <h3 className="text-base font-semibold text-[#E3E7EB] mt-0.5">
-                      {activeHost.role}{' '}
-                      <span className="text-xs font-normal text-[#8E98A4]">
-                        / {activeHost.roleZh}
-                      </span>
+                      {pick(activeHost.role, activeHost.roleZh)}
                     </h3>
                     <div className="text-[11px] font-mono text-[#8E98A4] mt-0.5">
-                      SUBNET: {activeHost.subnet} · PRIVILEGE:{' '}
+                      {pick('SUBNET:', '子网：')} {activeHost.subnet} ·{' '}
+                      {pick('PRIVILEGE:', '当前权限：')}{' '}
                       <span
                         className={
                           activeHost.compromised
@@ -596,7 +678,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                             : 'text-[#D89B3C]'
                         }
                       >
-                        {activeHost.privilege}
+                        {translatePrivilege(activeHost.privilege)}
                       </span>
                     </div>
                   </div>
@@ -606,7 +688,12 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                 <div className="space-y-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-[#8E98A4] flex items-center gap-1.5">
                     <KeyRound className="w-3.5 h-3.5 text-[#4FA3B8]" />
-                    <span>HOST INTRUSION &amp; COUNTER-SURVEILLANCE TOOLS:</span>
+                    <span>
+                      {pick(
+                        'HOST INTRUSION & COUNTER-SURVEILLANCE TOOLS:',
+                        '主机渗透与反监控工具：'
+                      )}
+                    </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -615,7 +702,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       onClick={() => onExecuteCommand(`nmap ${activeHost.ip}`)}
                       className="px-3 py-1.5 rounded border border-[#4FA3B8]/50 bg-[#12171D] hover:bg-[#4FA3B8]/20 text-xs font-mono text-[#E3E7EB] cursor-pointer transition"
                     >
-                      1. Scan Ports (nmap {activeHost.ip})
+                      {pick(
+                        `1. Scan Ports (nmap ${activeHost.ip})`,
+                        `1. 扫描端口 (nmap ${activeHost.ip})`
+                      )}
                     </button>
 
                     {activeHost.ip !== '10.0.2.15' &&
@@ -628,7 +718,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                           }
                           className="px-3 py-1.5 rounded border border-[#D89B3C]/60 bg-[#12171D] hover:bg-[#D89B3C]/20 text-xs font-mono text-[#E3E7EB] cursor-pointer transition"
                         >
-                          2. Escalate Privilege (exploit {activeHost.ip})
+                          {pick(
+                            `2. Escalate Privilege (exploit ${activeHost.ip})`,
+                            `2. 提权利用 (exploit ${activeHost.ip})`
+                          )}
                         </button>
                       )}
 
@@ -638,7 +731,10 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       onClick={() => onExecuteCommand(`logs ${activeHost.ip}`)}
                       className="px-3 py-1.5 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8] text-xs font-mono text-[#E3E7EB] cursor-pointer transition"
                     >
-                      3. Read Syslog (logs {activeHost.ip})
+                      {pick(
+                        `3. Read Syslog (logs ${activeHost.ip})`,
+                        `3. 读取系统日志 (logs ${activeHost.ip})`
+                      )}
                     </button>
 
                     <button
@@ -654,8 +750,14 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                       }`}
                     >
                       {activeHost.actionCompleted
-                        ? `✓ ${activeHost.actionLabel}`
-                        : `4. ${activeHost.actionLabel}`}
+                        ? `✓ ${pick(
+                            activeHost.actionLabel,
+                            activeHost.actionLabelZh
+                          )}`
+                        : `4. ${pick(
+                            activeHost.actionLabel,
+                            activeHost.actionLabelZh
+                          )}`}
                     </button>
                   </div>
                 </div>
@@ -667,7 +769,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                     className="p-3 rounded border border-[#4FA3B8]/30 bg-[#05080B] text-xs font-mono space-y-1"
                   >
                     <div className="text-[10px] uppercase tracking-wider text-[#4FA3B8]">
-                      LATEST SHELL TELEMETRY · 终端实时回显
+                      {pick('LATEST SHELL TELEMETRY', '终端实时回显')}
                     </div>
                     <pre
                       className={`whitespace-pre-wrap leading-relaxed text-[11px] max-h-32 overflow-y-auto ${
@@ -692,13 +794,13 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                 {/* Auth / Exploit Vector Hint Box */}
                 <div className="p-3.5 rounded border border-white/10 bg-[#0D131A] text-xs font-mono space-y-1">
                   <div className="text-[#4FA3B8]">
-                    AUTHENTICATION &amp; EXPLOIT VECTOR:
+                    {pick('AUTHENTICATION & EXPLOIT VECTOR:', '认证与利用路径提示：')}
                   </div>
                   <div className="text-[#C2CAD3] leading-relaxed">
-                    {activeHost.requiredCredentialHint}
-                  </div>
-                  <div className="text-[#8E98A4] leading-relaxed">
-                    {activeHost.requiredCredentialHintZh}
+                    {pick(
+                      activeHost.requiredCredentialHint,
+                      activeHost.requiredCredentialHintZh
+                    )}
                   </div>
                 </div>
 
@@ -706,16 +808,23 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                 <div className="space-y-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-[#8E98A4] flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-[#4FA3B8]" />
-                    <span>FINGERPRINTED SERVICES &amp; PORTS:</span>
+                    <span>
+                      {pick(
+                        'FINGERPRINTED SERVICES & PORTS:',
+                        '已识别端口与服务指纹：'
+                      )}
+                    </span>
                   </div>
                   <div className="rounded border border-white/10 bg-[#0C1117] overflow-hidden">
                     <table className="w-full text-left font-mono text-xs tabular-nums">
                       <thead className="bg-[#12171D] text-[#8E98A4] border-b border-white/10">
                         <tr>
-                          <th className="py-2 px-3">PORT</th>
-                          <th className="py-2 px-3">STATE</th>
-                          <th className="py-2 px-3">SERVICE</th>
-                          <th className="py-2 px-3">BANNER / VECTOR</th>
+                          <th className="py-2 px-3">{pick('PORT', '端口')}</th>
+                          <th className="py-2 px-3">{pick('STATE', '状态')}</th>
+                          <th className="py-2 px-3">{pick('SERVICE', '服务')}</th>
+                          <th className="py-2 px-3">
+                            {pick('BANNER / VECTOR', '版本 / 弱点特征')}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -757,7 +866,9 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                 <div className="space-y-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-[#8E98A4] flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-[#4FA3B8]" />
-                    <span>REMOTE /VAR/LOG TELEMETRY:</span>
+                    <span>
+                      {pick('REMOTE /VAR/LOG TELEMETRY:', '远程 /var/log 日志遥测：')}
+                    </span>
                   </div>
                   {activeHost.compromised ? (
                     <div
@@ -773,10 +884,7 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                             [{log.timestamp}] ({log.source})
                           </div>
                           <div className="text-[#E3E7EB] mt-0.5">
-                            {log.entry}
-                          </div>
-                          <div className="text-[#8E98A4] text-[11px] mt-0.5">
-                            {log.entryZh}
+                            {pick(log.entry, log.entryZh)}
                           </div>
                         </div>
                       ))}
@@ -785,9 +893,12 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
                     <div className="p-4 rounded border border-white/10 bg-[#0C1117] font-mono text-xs text-[#8E98A4] flex items-center gap-2">
                       <Lock className="w-4 h-4 text-[#D89B3C] shrink-0" />
                       <span>
-                        Remote `/var/log` stream locked (Current Privilege:{' '}
-                        {activeHost.privilege}). Scan and escalate privilege to
-                        inspect host telemetry.
+                        {pick(
+                          `Remote /var/log stream locked (Current Privilege: ${activeHost.privilege}). Scan and escalate privilege to inspect host telemetry.`,
+                          `远程 /var/log 日志流已锁定（当前权限：${translatePrivilege(
+                            activeHost.privilege
+                          )}）。请先扫描端口并完成提权以查看主机遥测日志。`
+                        )}
                       </span>
                     </div>
                   )}
@@ -811,42 +922,43 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
           {state.activeComputerApp === 'MAIL' && (
             <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
               <div className="md:col-span-5 border-r border-white/10 bg-[#0C1117] p-4 overflow-y-auto space-y-2">
-                {state.emails.map((email) => (
-                  <button
-                    key={email.id}
-                    type="button"
-                    onClick={() => setSelectedEmailId(email.id)}
-                    className={`w-full text-left p-3 rounded border transition cursor-pointer ${
-                      activeEmail?.id === email.id
-                        ? 'border-[#4FA3B8] bg-[#4FA3B8]/15'
-                        : 'border-white/10 bg-[#12171D]'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-[#E3E7EB] truncate">
-                      {email.subject}
-                    </div>
-                    <div className="text-[11px] font-mono text-[#8E98A4] mt-0.5">
-                      {email.sender} · {email.timestamp}
-                    </div>
-                  </button>
-                ))}
+                {state.emails.map((email) => {
+                  const locEmail = translateEmail(email);
+                  return (
+                    <button
+                      key={email.id}
+                      type="button"
+                      onClick={() => setSelectedEmailId(email.id)}
+                      className={`w-full text-left p-3 rounded border transition cursor-pointer ${
+                        activeEmail?.id === email.id
+                          ? 'border-[#4FA3B8] bg-[#4FA3B8]/15'
+                          : 'border-white/10 bg-[#12171D]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-[#E3E7EB] truncate">
+                        {locEmail.subject}
+                      </div>
+                      <div className="text-[11px] font-mono text-[#8E98A4] mt-0.5">
+                        {email.sender} · {email.timestamp}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               <div className="md:col-span-7 p-6 overflow-y-auto bg-[#080B0E]">
-                {activeEmail && (
+                {activeEmail && localizedActiveEmail && (
                   <div className="space-y-4">
                     <div className="border-b border-white/10 pb-3">
                       <h3 className="text-base font-semibold text-[#E3E7EB]">
-                        {activeEmail.subject}
+                        {localizedActiveEmail.subject}
                       </h3>
-                      <div className="text-xs text-[#8E98A4]">
-                        {activeEmail.subjectZh}
-                      </div>
                       <div className="text-xs font-mono text-[#4FA3B8] mt-1">
-                        FROM: {activeEmail.sender} ({activeEmail.timestamp})
+                        {pick('FROM:', '发件人：')} {activeEmail.sender} (
+                        {activeEmail.timestamp})
                       </div>
                     </div>
                     <pre className="text-xs font-mono text-[#D2D8DF] whitespace-pre-wrap leading-relaxed">
-                      {activeEmail.body}
+                      {localizedActiveEmail.body}
                     </pre>
                   </div>
                 )}
@@ -875,21 +987,29 @@ export const VirtualDesktopModal: React.FC<VirtualDesktopModalProps> = ({
         {/* Bottom Status Bar */}
         <div className="px-5 py-2.5 bg-[#12171D] border-t border-white/10 flex flex-wrap items-center justify-between text-xs font-mono text-[#8E98A4] tabular-nums">
           <div className="flex items-center gap-4">
-            <span>WORKING DIR: {state.currentDir}</span>
-            <span>EVIDENCE: {state.flags.evidence_count}/6</span>
             <span>
-              HOSTS: {state.flags.compromised_hosts_count}/3
+              {pick('WORKING DIR:', '当前目录：')} {state.currentDir}
             </span>
             <span>
-              ARCHIVE KEY:{' '}
-              {hasMothArchiveKey(state) ? 'MOUNTED' : 'MISSING'}
+              {pick('EVIDENCE:', '核心证据：')} {state.flags.evidence_count}/6
+            </span>
+            <span>
+              {pick('HOSTS:', '已控主机：')}{' '}
+              {state.flags.compromised_hosts_count}/3
+            </span>
+            <span>
+              {pick('ARCHIVE KEY:', '归档密钥：')}{' '}
+              {hasMothArchiveKey(state)
+                ? pick('MOUNTED', '已挂载')
+                : pick('MISSING', '未获取')}
             </span>
           </div>
           <div className="flex items-center gap-2 text-[#D89B3C]">
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>
-              VESPERA SUSPICION: {state.flags.corporate_suspicion}% · EXPOSURE:{' '}
-              {state.flags.player_exposure}%
+              {pick('VESPERA SUSPICION:', '企业怀疑度：')}{' '}
+              {state.flags.corporate_suspicion}% ·{' '}
+              {pick('EXPOSURE:', '暴露度：')} {state.flags.player_exposure}%
             </span>
           </div>
         </div>

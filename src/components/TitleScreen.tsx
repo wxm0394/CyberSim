@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Volume2, VolumeX, RotateCcw } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface TitleScreenProps {
   hasSavedProgress: boolean;
@@ -7,6 +8,7 @@ interface TitleScreenProps {
   onStartGame: () => void;
   onResetAndStart: () => void;
   onToggleSound: () => void;
+  onOpenSettings: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -15,7 +17,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartGame,
   onResetAndStart,
   onToggleSound,
+  onOpenSettings,
 }) => {
+  const { isZh, pick } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -124,43 +128,71 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Top atmospheric cold open header */}
       <header className="relative z-10 flex items-center justify-between border-b border-white/10 pb-4">
         <div className="flex items-center gap-6 text-xs font-mono tracking-[0.22em] text-[#8E98A4] uppercase tabular-nums">
-          <span className="text-[#4FA3B8]">GREYHAVEN / 2028</span>
-          <span>02:17 AM / TUESDAY</span>
-          <span className="hidden sm:inline">CHAPTER 01: THE GHOST IN THE MACHINE</span>
+          <span className="text-[#4FA3B8]">
+            {pick('GREYHAVEN / 2028', '灰港市 · 2028')}
+          </span>
+          <span>{pick('02:17 AM / TUESDAY', '凌晨 02:17 · 星期二')}</span>
+          <span className="hidden sm:inline">
+            {pick(
+              'CHAPTER 01: THE GHOST IN THE MACHINE',
+              '第一章：机器中的幽灵'
+            )}
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleSound}
-          className="flex items-center gap-2 px-3 py-1.5 rounded border border-white/15 bg-[#12171D]/80 hover:border-[#4FA3B8]/60 text-xs font-mono text-[#E3E7EB] transition"
-        >
-          {soundEnabled ? (
-            <>
-              <Volume2 className="w-3.5 h-3.5 text-[#4FA3B8]" />
-              <span>AUDIO: ON</span>
-            </>
-          ) : (
-            <>
-              <VolumeX className="w-3.5 h-3.5 text-[#8E98A4]" />
-              <span>AUDIO: MUTED</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="title-settings-btn"
+            onClick={onOpenSettings}
+            className="flex items-center gap-2 px-3 py-1.5 rounded border border-white/15 bg-[#12171D]/80 hover:border-[#4FA3B8]/60 text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5 text-[#4FA3B8]" />
+            <span>{pick('SETTINGS', '设置')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className="flex items-center gap-2 px-3 py-1.5 rounded border border-white/15 bg-[#12171D]/80 hover:border-[#4FA3B8]/60 text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
+          >
+            {soundEnabled ? (
+              <>
+                <Volume2 className="w-3.5 h-3.5 text-[#4FA3B8]" />
+                <span>{pick('AUDIO: ON', '音效：开')}</span>
+              </>
+            ) : (
+              <>
+                <VolumeX className="w-3.5 h-3.5 text-[#8E98A4]" />
+                <span>{pick('AUDIO: MUTED', '音效：静音')}</span>
+              </>
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Center bespoke SVG Title Lockup & Primary CTA */}
       <main className="relative z-10 max-w-3xl my-auto">
         <div className="mb-3 text-xs font-mono uppercase tracking-[0.28em] text-[#D89B3C]">
-          A NARRATIVE-DRIVEN PSYCHOLOGICAL THRILLER &amp; HACKER SIMULATION
+          {pick(
+            'A NARRATIVE-DRIVEN PSYCHOLOGICAL THRILLER & HACKER SIMULATION',
+            '叙事驱动心理惊悚 · 黑客取证模拟器'
+          )}
         </div>
 
         <svg
           viewBox="0 0 780 128"
           className="w-full max-w-3xl h-auto mb-5"
-          aria-label="DEAD AIR — 城市静默"
+          aria-label={pick('DEAD AIR', '城市静默')}
         >
           <defs>
-            <linearGradient id="deadAirTitleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient
+              id="deadAirTitleGrad"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="0%"
+            >
               <stop offset="0%" stopColor="#E3E7EB" />
               <stop offset="65%" stopColor="#B8C7D4" />
               <stop offset="100%" stopColor="#4FA3B8" />
@@ -172,10 +204,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             fill="url(#deadAirTitleGrad)"
             fontFamily="Inter, system-ui, sans-serif"
             fontWeight="800"
-            fontSize="82"
-            letterSpacing="10"
+            fontSize={isZh ? '76' : '82'}
+            letterSpacing={isZh ? '14' : '10'}
           >
-            DEAD AIR
+            {isZh ? '城市静默' : 'DEAD AIR'}
           </text>
           <line
             x1="4"
@@ -193,23 +225,40 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             fontFamily="JetBrains Mono, monospace"
             fontWeight="500"
             fontSize="18"
-            letterSpacing="6"
+            letterSpacing={isZh ? '4' : '6'}
           >
-            城市静默 · CHAPTER I: THE GHOST IN THE MACHINE
+            {isZh
+              ? '第一章：机器中的幽灵'
+              : 'CHAPTER I: THE GHOST IN THE MACHINE'}
           </text>
         </svg>
 
-        <p className="text-base md:text-lg text-[#C2CAD3] leading-relaxed max-w-2xl mb-4 font-normal">
-          Eight months after Vespera Data Solutions terminated you for reporting an
-          illegal civic telemetry broker, your phone vibrates at{' '}
-          <span className="text-[#E3E7EB] font-mono tabular-nums">02:17 AM</span>.
-          Former colleague <span className="text-[#E3E7EB] font-medium">Nadia Park</span>{' '}
-          leaves a cut-off voicemail—and a tampered log archive waiting on your desk.
-        </p>
-
-        <p className="text-sm text-[#8E98A4] leading-relaxed max-w-xl mb-8">
-          你扮演前系统支持工程师 <span className="text-[#E3E7EB]">Eli Ward</span>。探索雨夜公寓与街头洗衣店、在本地 Linux 终端检验被篡改的审计日志、串联时间线证据，并揭开自己工号被盗用的真相。
-        </p>
+        {isZh ? (
+          <p className="text-base md:text-lg text-[#C2CAD3] leading-relaxed max-w-2xl mb-8 font-normal">
+            因举报非法市民遥测数据交易而被 Vespera Data Solutions 解雇的八个月后，凌晨{' '}
+            <span className="text-[#E3E7EB] font-mono tabular-nums">02:17</span>，你的加密手机突然震动。前同事{' '}
+            <span className="text-[#E3E7EB] font-medium">Nadia Park</span>{' '}
+            留下了一段被强行掐断的语音，以及一份等待检验的被篡改日志归档包。你将扮演前系统支持工程师{' '}
+            <span className="text-[#E3E7EB]">Eli Ward</span>
+            ，探索雨夜公寓与街头洗衣房、在本地 Linux 终端核查日志、串联时间线证据，并揭开自己工号被盗用的真相。
+          </p>
+        ) : (
+          <p className="text-base md:text-lg text-[#C2CAD3] leading-relaxed max-w-2xl mb-8 font-normal">
+            Eight months after Vespera Data Solutions terminated you for
+            reporting an illegal civic telemetry broker, your phone vibrates at{' '}
+            <span className="text-[#E3E7EB] font-mono tabular-nums">
+              02:17 AM
+            </span>
+            . Former colleague{' '}
+            <span className="text-[#E3E7EB] font-medium">Nadia Park</span>{' '}
+            leaves a cut-off voicemail—and a tampered log archive waiting on
+            your desk. As former systems engineer{' '}
+            <span className="text-[#E3E7EB]">Eli Ward</span>, investigate the
+            rain-soaked streets, audit tampered logs on your Linux workstation,
+            correlate the forensic timeline, and uncover who framed your
+            revoked credentials.
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-4">
           <button
@@ -218,7 +267,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             onClick={onStartGame}
             className="px-7 py-3.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] text-[#080B0E] font-mono font-semibold text-sm tracking-[0.16em] uppercase transition shadow-lg shadow-[#4FA3B8]/15 cursor-pointer"
           >
-            {hasSavedProgress ? 'CONTINUE CHAPTER 1 / 继续调查' : 'START GAME / 进入雨夜'}
+            {hasSavedProgress
+              ? pick('CONTINUE CHAPTER 1', '继续调查第一章')
+              : pick('START GAME', '进入雨夜')}
           </button>
 
           {hasSavedProgress && (
@@ -228,7 +279,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="flex items-center gap-2 px-5 py-3.5 rounded border border-white/15 bg-[#12171D]/90 hover:border-[#C94B4B]/60 text-xs font-mono tracking-[0.14em] uppercase text-[#E3E7EB] transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#D89B3C]" />
-              <span>NEW INVESTIGATION / 重新开始</span>
+              <span>{pick('NEW INVESTIGATION', '重新开始调查')}</span>
             </button>
           )}
         </div>
@@ -237,10 +288,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Bottom flat control hint line */}
       <footer className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-4 text-xs font-mono text-[#8E98A4]">
         <div>
-          CONTROLS: CLICK SCENE HOTSPOTS TO INSPECT · [P] SMARTPHONE · [C] WORKSTATION OS · [J] FORENSIC TIMELINE · [ENTER] START
+          {pick(
+            'CONTROLS: CLICK SCENE HOTSPOTS TO INSPECT · [P] SMARTPHONE · [C] WORKSTATION OS · [J] FORENSIC TIMELINE · [ENTER] START',
+            '操作说明：点击场景热点进行勘查 · [P] 加密手机 · [C] 工作站系统 · [J] 取证时间线 · [ENTER] 开始游戏'
+          )}
         </div>
         <div className="text-[#4FA3B8] tabular-nums">
-          BUILD 2028.04 · GREYHAVEN NOIR ENGINE
+          {pick(
+            'BUILD 2028.04 · GREYHAVEN NOIR ENGINE',
+            '版本 2028.04 · 灰港黑色叙事引擎'
+          )}
         </div>
       </footer>
     </div>

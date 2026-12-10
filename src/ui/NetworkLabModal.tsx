@@ -16,6 +16,7 @@ import {
   areCriticalDiagnosticsComplete,
   getExecutedDiagnosticsForLesson,
 } from '../learning/learningProgress';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface NetworkLabModalProps {
   state: DeadAirState;
@@ -34,6 +35,7 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
   onApplyToStory,
   onClose,
 }) => {
+  const { pick } = useLanguage();
   const executedIds = getExecutedDiagnosticsForLesson(
     state.learning,
     lesson.id
@@ -45,12 +47,17 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
   const isCompleted = state.learning.completedLessonIds.includes(lesson.id);
   const isStoryApplied = state.learning.appliedStoryLessons.includes(lesson.id);
 
+  const badgeName = pick(lesson.unlocks.badgeLabel, lesson.unlocks.badgeLabelZh);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label={`GreyOS Network Lab: ${lesson.lab.title}`}
+      aria-label={`${pick('GreyOS Network Lab:', 'GreyOS 网络实验台：')} ${pick(
+        lesson.lab.title,
+        lesson.lab.titleZh
+      )}`}
     >
       <div className="w-full max-w-5xl max-h-[92vh] flex flex-col bg-[#080B0E] border border-[#24303C] rounded-md shadow-2xl overflow-hidden text-[#E6EDF3]">
         {/* Lab Top Bar */}
@@ -66,11 +73,13 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                 <span>{lesson.code}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {isCompleted ? 'LAB MASTERED / 已通关' : 'ACTIVE SANDBOX / 实验进行中'}
+                  {isCompleted
+                    ? pick('LAB MASTERED', '已通关')
+                    : pick('ACTIVE SANDBOX', '实验进行中')}
                 </span>
               </div>
               <h2 className="text-base font-semibold tracking-tight text-[#E6EDF3] truncate">
-                {lesson.lab.title} — {lesson.lab.titleZh}
+                {pick(lesson.lab.title, lesson.lab.titleZh)}
               </h2>
             </div>
           </div>
@@ -78,11 +87,11 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Network Lab"
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-[#8B98A5] hover:text-[#E6EDF3] bg-[#182028] hover:bg-[#222D38] border border-[#2B3846] rounded transition-colors"
+            aria-label={pick('Close Network Lab', '关闭网络实验台')}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-[#8B98A5] hover:text-[#E6EDF3] bg-[#182028] hover:bg-[#222D38] border border-[#2B3846] rounded transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
-            <span>Close Lab [ESC]</span>
+            <span>{pick('Close Lab [ESC]', '关闭实验 [ESC]')}</span>
           </button>
         </div>
 
@@ -95,26 +104,25 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
             </div>
             <p className="text-sm text-[#E6EDF3] leading-relaxed">
               <strong className="text-[#D89B3C] font-mono mr-2">
-                [OBSERVED ANOMALY / 故障现象]
+                {pick('[OBSERVED ANOMALY]', '【故障现象】')}
               </strong>
-              {lesson.lab.initialSymptom}
-            </p>
-            <p className="text-xs text-[#8B98A5] leading-relaxed">
-              {lesson.lab.initialSymptomZh}
+              {pick(lesson.lab.initialSymptom, lesson.lab.initialSymptomZh)}
             </p>
             <div className="pt-2 border-t border-[#1A232C] text-xs font-mono text-[#9FB1C1]">
-              <span className="text-[#4FA3B8]">OBJECTIVE: </span>
-              {lesson.lab.objective} ({lesson.lab.objectiveZh})
+              <span className="text-[#4FA3B8]">
+                {pick('OBJECTIVE: ', '实验目标：')}
+              </span>
+              {pick(lesson.lab.objective, lesson.lab.objectiveZh)}
             </div>
           </div>
 
           {/* Simulated Topology Nodes */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-mono text-[#8B98A5]">
-              <span>SANDBOX TOPOLOGY NODES · 实验拓扑节点</span>
+              <span>{pick('SANDBOX TOPOLOGY NODES', '实验拓扑节点')}</span>
               <span>
-                Diagnostics Run: {executedIds.length} /{' '}
-                {lesson.lab.diagnosticActions.length}
+                {pick('Diagnostics Run:', '已执行诊断：')} {executedIds.length}{' '}
+                / {lesson.lab.diagnosticActions.length}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -139,10 +147,7 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                       <span>{node.address}</span>
                     </div>
                     <p className="text-xs text-[#9FB1C1] leading-snug">
-                      {node.role}
-                    </p>
-                    <p className="text-[11px] text-[#6E7C89] mt-0.5">
-                      {node.roleZh}
+                      {pick(node.role, node.roleZh)}
                     </p>
                   </div>
                 );
@@ -154,12 +159,18 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-mono uppercase tracking-wider text-[#4FA3B8]">
-                Step 1 · Execute Interactive Diagnostics (Must inspect telemetry before analytical fix)
+                {pick(
+                  'Step 1 · Execute Interactive Diagnostics (Must inspect telemetry before analytical fix)',
+                  '步骤 1 · 执行交互式诊断排查（须先完成遥测取证再实施原理修复）'
+                )}
               </h3>
               <span className="text-xs font-mono text-[#8B98A5]">
                 {allCriticalsDone
-                  ? 'All Critical Clues Verified · 关键取证已完成'
-                  : 'Inspect packets/configs below · 请点击下方命令排查'}
+                  ? pick('All Critical Clues Verified', '关键取证已完成')
+                  : pick(
+                      'Inspect packets/configs below',
+                      '请点击下方命令执行排查'
+                    )}
               </span>
             </div>
 
@@ -178,23 +189,24 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-xs font-mono text-[#8B98A5]">
-                          <span>DIAGNOSTIC 0{idx + 1}</span>
+                          <span>
+                            {pick(`DIAGNOSTIC 0${idx + 1}`, `诊断项 0${idx + 1}`)}
+                          </span>
                           <span aria-hidden="true">·</span>
-                          <span>Target: {diag.targetNode}</span>
+                          <span>
+                            {pick('Target:', '目标节点：')} {diag.targetNode}
+                          </span>
                           {isExecuted && (
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="text-[#469A6C] font-semibold">
-                                TELEMETRY CAPTURED
+                                {pick('TELEMETRY CAPTURED', '已捕获遥测')}
                               </span>
                             </>
                           )}
                         </div>
                         <div className="text-sm font-semibold text-[#E6EDF3]">
-                          {diag.label} —{' '}
-                          <span className="text-[#9FB1C1] font-normal">
-                            {diag.labelZh}
-                          </span>
+                          {pick(diag.label, diag.labelZh)}
                         </div>
                         <div className="text-xs font-mono text-[#4FA3B8]">
                           $ {diag.commandPreview}
@@ -206,7 +218,7 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                         onClick={() =>
                           onExecuteDiagnostic(lesson.id, diag.id)
                         }
-                        className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-mono rounded border transition-colors ${
+                        className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-mono rounded border transition-colors cursor-pointer ${
                           isExecuted
                             ? 'bg-[#16262E] text-[#4FA3B8] border-[#4FA3B8]/50 hover:bg-[#1D323C]'
                             : 'bg-[#4FA3B8] text-[#080B0E] font-semibold border-[#4FA3B8] hover:bg-[#63B5C9]'
@@ -215,8 +227,8 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                         <Play className="w-3.5 h-3.5" />
                         <span>
                           {isExecuted
-                            ? 'Re-Run Diagnostic'
-                            : 'Run Diagnostic / 执行排查'}
+                            ? pick('Re-Run Diagnostic', '重新执行排查')
+                            : pick('Run Diagnostic', '执行排查')}
                         </span>
                       </button>
                     </div>
@@ -224,19 +236,13 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                     {isExecuted && (
                       <div className="mt-3 pt-3 border-t border-[#1F2C38] space-y-2.5">
                         <pre className="p-3 bg-[#06080A] border border-[#1B252F] rounded text-xs font-mono text-[#C9D6E2] overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                          {diag.telemetryOutput}
-                        </pre>
-                        <pre className="p-2.5 bg-[#080C10] border border-[#18222C] rounded text-[11px] font-mono text-[#8B98A5] overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                          {diag.telemetryOutputZh}
+                          {pick(diag.telemetryOutput, diag.telemetryOutputZh)}
                         </pre>
                         <div className="p-2.5 bg-[#12232B] border-l-2 border-[#4FA3B8] text-xs text-[#E6EDF3]">
                           <div className="font-semibold text-[#4FA3B8] font-mono mb-0.5">
-                            FORENSIC CLUE DISCOVERED · 关键诊断结论
+                            {pick('FORENSIC CLUE DISCOVERED', '关键诊断结论')}
                           </div>
-                          <div>{diag.revealsClue}</div>
-                          <div className="text-[#9FB1C1] mt-0.5">
-                            {diag.revealsClueZh}
-                          </div>
+                          <div>{pick(diag.revealsClue, diag.revealsClueZh)}</div>
                         </div>
                       </div>
                     )}
@@ -250,10 +256,14 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#1F2933]">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-mono uppercase tracking-wider text-[#469A6C]">
-                Step 2 · Execute Operational Resolution (Unlock Field Capability)
+                {pick(
+                  'Step 2 · Execute Operational Resolution (Unlock Field Capability)',
+                  '步骤 2 · 执行修复方案（解锁实战工具能力）'
+                )}
               </h3>
               <span className="text-xs font-mono text-[#8B98A5]">
-                Unlocks: {lesson.unlocks.badgeLabel} ({lesson.unlocks.tools.join(', ')})
+                {pick('Unlocks:', '解锁：')} {badgeName} (
+                {lesson.unlocks.tools.join(', ')})
               </span>
             </div>
 
@@ -280,18 +290,29 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                           }
                         >
                           {isAnalytical
-                            ? 'ANALYTICAL FIX · 原理级精准修复 (RECOMMENDED)'
-                            : 'RECKLESS SHORTCUT · 盲目强行操作 (HIGH RISK)'}
+                            ? pick(
+                                'ANALYTICAL FIX (RECOMMENDED)',
+                                '原理级精准修复（推荐）'
+                              )
+                            : pick(
+                                'RECKLESS SHORTCUT (HIGH RISK)',
+                                '盲目强行操作（高风险）'
+                              )}
                         </span>
                         <span className="text-[#8B98A5]">
-                          Suspicion {res.suspicionDelta >= 0 ? `+${res.suspicionDelta}%` : `${res.suspicionDelta}%`} · Exposure{' '}
-                          {res.exposureDelta >= 0 ? `+${res.exposureDelta}%` : `${res.exposureDelta}%`}
+                          {pick('Suspicion', '怀疑度')}{' '}
+                          {res.suspicionDelta >= 0
+                            ? `+${res.suspicionDelta}%`
+                            : `${res.suspicionDelta}%`}{' '}
+                          · {pick('Exposure', '暴露度')}{' '}
+                          {res.exposureDelta >= 0
+                            ? `+${res.exposureDelta}%`
+                            : `${res.exposureDelta}%`}
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-[#E6EDF3]">
-                        {res.label}
+                        {pick(res.label, res.labelZh)}
                       </div>
-                      <div className="text-xs text-[#9FB1C1]">{res.labelZh}</div>
                       <div className="text-xs font-mono text-[#8B98A5] pt-1">
                         $ {res.commandPreview}
                       </div>
@@ -305,15 +326,18 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                         lockedByDiag
                           ? 'bg-[#151B21] text-[#63707E] border-[#25303B] cursor-not-allowed'
                           : isAnalytical
-                          ? 'bg-[#469A6C] text-[#080B0E] font-semibold border-[#469A6C] hover:bg-[#57AD7E]'
-                          : 'bg-[#281518] text-[#E07A7A] border-[#C94B4B]/50 hover:bg-[#381C20]'
+                          ? 'bg-[#469A6C] text-[#080B0E] font-semibold border-[#469A6C] hover:bg-[#57AD7E] cursor-pointer'
+                          : 'bg-[#281518] text-[#E07A7A] border-[#C94B4B]/50 hover:bg-[#381C20] cursor-pointer'
                       }`}
                     >
                       {lockedByDiag ? (
                         <>
                           <Lock className="w-3.5 h-3.5" />
                           <span>
-                            Complete Step 1 Diagnostics First · 请先执行上方两项诊断
+                            {pick(
+                              'Complete Step 1 Diagnostics First',
+                              '请先执行上方关键诊断排查'
+                            )}
                           </span>
                         </>
                       ) : isAnalytical ? (
@@ -321,14 +345,25 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>
                             {isCompleted
-                              ? 'Analytical Resolution Verified (Re-run)'
-                              : 'Apply Analytical Resolution & Unlock Capability'}
+                              ? pick(
+                                  'Analytical Resolution Verified (Re-run)',
+                                  '精准修复已验证（再次运行）'
+                                )
+                              : pick(
+                                  'Apply Analytical Resolution & Unlock Capability',
+                                  '执行精准修复并解锁能力'
+                                )}
                           </span>
                         </>
                       ) : (
                         <>
                           <ShieldAlert className="w-3.5 h-3.5" />
-                          <span>Test Reckless Brute-Force Path</span>
+                          <span>
+                            {pick(
+                              'Test Reckless Brute-Force Path',
+                              '尝试高风险强行操作路径'
+                            )}
+                          </span>
                         </>
                       )}
                     </button>
@@ -345,15 +380,15 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                 <div className="flex items-center gap-2 text-xs font-mono text-[#469A6C]">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
-                    CAPABILITY UNLOCKED: {lesson.unlocks.badgeLabel} (
-                    {lesson.unlocks.badgeLabelZh})
+                    {pick('CAPABILITY UNLOCKED:', '已解锁实战能力：')}{' '}
+                    {badgeName}
                   </span>
                 </div>
                 <div className="text-sm font-semibold text-[#E6EDF3]">
-                  {lesson.lab.storyApplication.actionLabel}
-                </div>
-                <div className="text-xs text-[#9FB1C1]">
-                  {lesson.lab.storyApplication.actionLabelZh}
+                  {pick(
+                    lesson.lab.storyApplication.actionLabel,
+                    lesson.lab.storyApplication.actionLabelZh
+                  )}
                 </div>
               </div>
 
@@ -364,14 +399,14 @@ export const NetworkLabModal: React.FC<NetworkLabModalProps> = ({
                 className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-mono rounded border transition-colors ${
                   isStoryApplied
                     ? 'bg-[#172822] text-[#469A6C] border-[#469A6C]/40 cursor-default'
-                    : 'bg-[#4FA3B8] text-[#080B0E] font-semibold border-[#4FA3B8] hover:bg-[#64B6CA]'
+                    : 'bg-[#4FA3B8] text-[#080B0E] font-semibold border-[#4FA3B8] hover:bg-[#64B6CA] cursor-pointer'
                 }`}
               >
                 <Terminal className="w-3.5 h-3.5" />
                 <span>
                   {isStoryApplied
-                    ? 'Applied to Investigation · 已应用于当前案件'
-                    : 'Apply to Active Investigation · 立即应用于调查'}
+                    ? pick('Applied to Investigation', '已应用于当前案件')
+                    : pick('Apply to Active Investigation', '立即应用于调查')}
                 </span>
                 {!isStoryApplied && <ArrowRight className="w-3.5 h-3.5" />}
               </button>

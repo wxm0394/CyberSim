@@ -5,6 +5,7 @@ import {
   getInitialIncidentEvidenceCount,
   hasMothArchiveKey,
 } from '../game/storyEngine';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   Smartphone,
   Terminal,
@@ -19,6 +20,7 @@ import {
   Lock,
   CheckCircle2,
   Wrench,
+  Settings,
 } from 'lucide-react';
 
 interface CinematicSceneViewProps {
@@ -29,6 +31,7 @@ interface CinematicSceneViewProps {
   onOpenComputer: () => void;
   onOpenJournal: () => void;
   onOpenFieldManual: () => void;
+  onOpenSettings: () => void;
   onTransitionScene: (scene: SceneId, forceDebug?: boolean) => void;
   onToggleSound: () => void;
   onToggleDebugMode: () => void;
@@ -41,32 +44,42 @@ const SCENE_META: Record<
     title: string;
     titleZh: string;
     location: string;
+    locationZh: string;
     weather: string;
+    weatherZh: string;
   }
 > = {
   APARTMENT_NIGHT: {
     title: 'Eli Ward’s Apartment — Apt 4B',
     titleZh: '伊莱·沃德的公寓（4B 室）',
     location: 'SOUTH GREYHAVEN · 4TH AVE TENEMENT',
+    locationZh: '灰港南部 · 第四大道老旧公寓楼',
     weather: 'HEAVY RAIN · 46°F',
+    weatherZh: '暴雨 · 8°C',
   },
   STREET_NIGHT: {
     title: '4th Avenue Wet Asphalt',
     titleZh: '第四大道雨夜街口',
     location: 'SOUTH GREYHAVEN · MUNICIPAL CAMERA SECTOR 04',
+    locationZh: '灰港南部 · 市政监控 04 区',
     weather: 'COLD DRIZZLE · NEON REFLECTION',
+    weatherZh: '冷雨绵绵 · 霓虹倒影',
   },
   LAUNDROMAT: {
     title: '24-Hour Coin Laundry',
     titleZh: '24 小时自助投币洗衣房',
     location: '418 FOURTH AVE · FLUORESCENT INTERIOR',
+    locationZh: '第四大道 418 号 · 荧光灯室内',
     weather: 'HUMID WARMTH · DRYER HUM',
+    weatherZh: '潮湿闷热 · 烘干机低鸣',
   },
   APARTMENT_RETURN: {
     title: 'Apt 4B — Intrusion Detected',
     titleZh: '4B 室 — 深夜归来（异常唤醒）',
     location: 'SOUTH GREYHAVEN · REMOTE TUNNEL ACTIVE',
+    locationZh: '灰港南部 · 远程通道活跃',
     weather: 'DEAD AIR · 03:12 AM',
+    weatherZh: '死寂无声 · 凌晨 03:12',
   },
 };
 
@@ -78,11 +91,13 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
   onOpenComputer,
   onOpenJournal,
   onOpenFieldManual,
+  onOpenSettings,
   onTransitionScene,
   onToggleSound,
   onToggleDebugMode,
   onResetGame,
 }) => {
+  const { pick, translateObjective, translateMonologue } = useLanguage();
   const currentHotspots = state.hotspots[state.currentScene] || [];
   const selectedHotspot: SceneHotspot | undefined = currentHotspots.find(
     (h) => h.id === state.selectedHotspotId
@@ -107,14 +122,12 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
           </div>
           <div className="h-3.5 w-[1px] bg-white/15" />
           <div>
-            <div className="text-sm font-semibold text-[#E3E7EB] flex items-center gap-2">
-              <span>{meta.title}</span>
-              <span className="text-xs font-normal text-[#8E98A4]">
-                / {meta.titleZh}
-              </span>
+            <div className="text-sm font-semibold text-[#E3E7EB]">
+              {pick(meta.title, meta.titleZh)}
             </div>
             <div className="text-[11px] font-mono text-[#8E98A4] tracking-wider">
-              {meta.location} · {meta.weather}
+              {pick(meta.location, meta.locationZh)} ·{' '}
+              {pick(meta.weather, meta.weatherZh)}
             </div>
           </div>
         </div>
@@ -123,8 +136,10 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
         <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded border border-[#4FA3B8]/30 bg-[#12171D]/90 max-w-xl">
           <span className="w-2 h-2 rounded-full bg-[#D89B3C] shrink-0" />
           <div className="text-xs text-[#E3E7EB] truncate">
-            <span className="font-mono text-[#8E98A4] mr-1.5">OBJECTIVE:</span>
-            {state.flags.current_objective}
+            <span className="font-mono text-[#8E98A4] mr-1.5">
+              {pick('OBJECTIVE:', '当前目标：')}
+            </span>
+            {translateObjective(state.flags.current_objective)}
           </div>
         </div>
 
@@ -135,7 +150,10 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
               type="button"
               data-testid="toggle-debug-btn"
               onClick={onToggleDebugMode}
-              title="Toggle Developer Debug Mode (Dev Environment Only)"
+              title={pick(
+                'Toggle Developer Debug Mode (Dev Environment Only)',
+                '切换开发者调试模式（仅开发环境可见）'
+              )}
               className={`px-2.5 py-1.5 rounded border text-[11px] font-mono flex items-center gap-1.5 transition cursor-pointer ${
                 state.debugMode
                   ? 'border-[#D89B3C] bg-[#D89B3C]/20 text-[#D89B3C]'
@@ -148,8 +166,18 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
           )}
           <button
             type="button"
+            data-testid="hud-settings-btn"
+            onClick={onOpenSettings}
+            title={pick('Settings & Language', '设置与语言切换')}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-white/10 bg-[#12171D] hover:border-[#4FA3B8]/60 text-xs font-mono text-[#C2CAD3] hover:text-[#E3E7EB] transition cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5 text-[#4FA3B8]" />
+            <span className="hidden sm:inline">{pick('Settings', '设置')}</span>
+          </button>
+          <button
+            type="button"
             onClick={onToggleSound}
-            title="Toggle Rain & Audio"
+            title={pick('Toggle Rain & Audio', '切换音效')}
             className="p-2 rounded border border-white/10 bg-[#12171D] hover:border-[#4FA3B8]/50 text-[#8E98A4] hover:text-[#E3E7EB] transition cursor-pointer"
           >
             {soundEnabled ? (
@@ -162,7 +190,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
             type="button"
             data-testid="hud-reset-btn"
             onClick={onResetGame}
-            title="Restart Investigation"
+            title={pick('Restart Investigation', '重新开始调查')}
             className="p-2 rounded border border-white/10 bg-[#12171D] hover:border-[#C94B4B]/50 text-[#8E98A4] hover:text-[#E3E7EB] transition cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
@@ -177,15 +205,30 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
           className="relative z-20 px-6 py-2 bg-[#1A1309] border-b border-[#D89B3C]/50 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-[#D89B3C]"
         >
           <div>
-            [DEVELOPER DEBUG SANDBOX] Bypass scene prerequisites for testing:
+            {pick(
+              '[DEVELOPER DEBUG SANDBOX] Bypass scene prerequisites for testing:',
+              '【开发者调试沙箱】跳过前置条件快速跳转场景：'
+            )}
           </div>
           <div className="flex items-center gap-2">
             {(
               [
-                { id: 'APARTMENT_NIGHT', label: 'Force: Apt 4B' },
-                { id: 'STREET_NIGHT', label: 'Force: 4th Ave' },
-                { id: 'LAUNDROMAT', label: 'Force: Laundromat' },
-                { id: 'APARTMENT_RETURN', label: 'Force: Apt Return' },
+                {
+                  id: 'APARTMENT_NIGHT',
+                  label: pick('Force: Apt 4B', '强制跳转：4B 公寓'),
+                },
+                {
+                  id: 'STREET_NIGHT',
+                  label: pick('Force: 4th Ave', '强制跳转：第四大道'),
+                },
+                {
+                  id: 'LAUNDROMAT',
+                  label: pick('Force: Laundromat', '强制跳转：洗衣房'),
+                },
+                {
+                  id: 'APARTMENT_RETURN',
+                  label: pick('Force: Apt Return', '强制跳转：深夜归来'),
+                },
               ] as { id: SceneId; label: string }[]
             ).map((loc) => (
               <button
@@ -207,10 +250,12 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
         {/* Top-Right Consequence & Prerequisites Status Card */}
         <div className="absolute top-4 right-6 z-20 rounded border border-white/10 bg-[#080B0E]/90 backdrop-blur-md p-3.5 text-xs font-mono space-y-1.5 max-w-xs">
           <div className="text-[10px] uppercase tracking-[0.18em] text-[#8E98A4] border-b border-white/10 pb-1">
-            CHAPTER 1 PROGRESSION GATES
+            {pick('CHAPTER 1 PROGRESSION GATES', '第一章进度里程碑')}
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[#C2CAD3]">1. Phone Decision</span>
+            <span className="text-[#C2CAD3]">
+              {pick('1. Phone Decision', '1. 手机首次抉择')}
+            </span>
             <span
               className={
                 state.flags.first_choice_locked
@@ -218,21 +263,30 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                   : 'text-[#D89B3C]'
               }
             >
-              {state.flags.first_choice_locked ? 'LOCKED' : 'REQUIRED'}
+              {state.flags.first_choice_locked
+                ? pick('LOCKED', '已确认')
+                : pick('REQUIRED', '待完成')}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[#C2CAD3]">2. Initial Forensics</span>
+            <span className="text-[#C2CAD3]">
+              {pick('2. Initial Forensics', '2. 初步日志取证')}
+            </span>
             <span
               className={
                 initialForensicCount >= 2 ? 'text-[#469A6C]' : 'text-[#D89B3C]'
               }
             >
-              {initialForensicCount}/2 MIN
+              {pick(
+                `${initialForensicCount}/2 MIN`,
+                `${initialForensicCount}/2 份`
+              )}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[#C2CAD3]">3. Timeline Linked</span>
+            <span className="text-[#C2CAD3]">
+              {pick('3. Timeline Linked', '3. 时间线串联')}
+            </span>
             <span
               className={
                 state.flags.timeline_correlated
@@ -240,17 +294,23 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                   : 'text-[#D89B3C]'
               }
             >
-              {state.flags.timeline_correlated ? 'VERIFIED' : 'REQUIRED'}
+              {state.flags.timeline_correlated
+                ? pick('VERIFIED', '已核验')
+                : pick('REQUIRED', '待完成')}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[#C2CAD3]">4. Archive Key</span>
+            <span className="text-[#C2CAD3]">
+              {pick('4. Archive Key', '4. 归档解密密钥')}
+            </span>
             <span
               className={
                 hasMothArchiveKey(state) ? 'text-[#469A6C]' : 'text-[#8E98A4]'
               }
             >
-              {hasMothArchiveKey(state) ? 'ACQUIRED' : 'LAUNDROMAT'}
+              {hasMothArchiveKey(state)
+                ? pick('ACQUIRED', '已获取')
+                : pick('LAUNDROMAT', '洗衣房获取')}
             </span>
           </div>
           {(state.flags.corporate_suspicion >= 25 ||
@@ -260,10 +320,10 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {state.flags.camera_tracked
-                  ? 'Optical Camera #04 Locked'
+                  ? pick('Optical Camera #04 Locked', '04 号光学监控已锁定行踪')
                   : state.flags.corporate_suspicion >= 25
-                  ? 'SOC Threat Alert Active'
-                  : 'Municipal Camera Tracking Risk'}
+                  ? pick('SOC Threat Alert Active', '企业 SOC 威胁告警已触发')
+                  : pick('Municipal Camera Tracking Risk', '存在市政监控追踪风险')}
               </span>
             </div>
           )}
@@ -508,7 +568,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                 fontWeight="bold"
                 letterSpacing="3"
               >
-                24H COIN LAUNDRY
+                {pick('24H COIN LAUNDRY', '24H 自助洗衣房')}
               </text>
 
               <polygon
@@ -629,7 +689,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                 fontSize="16"
                 fontWeight="bold"
               >
-                REMOTE SHELL ACTIVE
+                {pick('REMOTE SHELL ACTIVE', '远程终端连接活跃')}
               </text>
               <text
                 x="790"
@@ -678,10 +738,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                 />
                 <div className="text-left">
                   <div className="text-xs font-medium leading-tight whitespace-nowrap">
-                    {hotspot.label}
-                  </div>
-                  <div className="text-[10px] font-mono text-[#8E98A4] leading-tight whitespace-nowrap">
-                    {hotspot.labelZh}
+                    {pick(hotspot.label, hotspot.labelZh)}
                   </div>
                 </div>
               </button>
@@ -695,24 +752,20 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
             <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#4FA3B8] flex items-center gap-1.5">
               <Eye className="w-3.5 h-3.5" />
               {selectedHotspot
-                ? `${selectedHotspot.label} · ${selectedHotspot.labelZh}`
-                : 'INTERNAL OBSERVATION · 环境观察'}
+                ? pick(selectedHotspot.label, selectedHotspot.labelZh)
+                : pick('INTERNAL OBSERVATION', '环境观察')}
             </span>
             <span className="text-[11px] font-mono text-[#8E98A4] tabular-nums">
-              EVIDENCE: {state.flags.evidence_count}/6 · TRUST:{' '}
-              {state.flags.trust_nadia}% · EXPOSURE: {state.flags.player_exposure}%
+              {pick('EVIDENCE:', '证据：')} {state.flags.evidence_count}/6 ·{' '}
+              {pick('TRUST:', '信任：')} {state.flags.trust_nadia}% ·{' '}
+              {pick('EXPOSURE:', '暴露：')} {state.flags.player_exposure}%
             </span>
           </div>
           <p className="text-xs md:text-sm text-[#E3E7EB] leading-relaxed">
             {selectedHotspot
-              ? selectedHotspot.detailText
-              : state.monologueBanner}
+              ? pick(selectedHotspot.detailText, selectedHotspot.detailTextZh)
+              : translateMonologue(state.monologueBanner)}
           </p>
-          {selectedHotspot && (
-            <p className="text-xs text-[#8E98A4] leading-relaxed mt-1">
-              {selectedHotspot.detailTextZh}
-            </p>
-          )}
         </div>
 
         {/* Contextual Scene Travel CTA when Prerequisites Are Met */}
@@ -727,7 +780,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
                 className="flex items-center gap-2.5 px-4 py-3 rounded bg-[#D89B3C] hover:bg-[#e5a94a] text-[#080B0E] font-mono font-semibold text-xs uppercase tracking-wider shadow-xl cursor-pointer transition"
               >
                 <MapPin className="w-4 h-4" />
-                <span>STEP OUT TO 4TH AVE / 前往第四大道</span>
+                <span>{pick('STEP OUT TO 4TH AVE', '前往第四大道')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -742,7 +795,9 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
               className="flex items-center gap-2.5 px-4 py-3 rounded bg-[#C94B4B] hover:bg-[#d85c5c] text-[#E3E7EB] font-mono font-semibold text-xs uppercase tracking-wider shadow-xl cursor-pointer transition"
             >
               <AlertTriangle className="w-4 h-4" />
-              <span>RETURN TO APT 4B (03:12 AM) / 返回公寓</span>
+              <span>
+                {pick('RETURN TO APT 4B (03:12 AM)', '返回 4B 公寓（03:12 AM）')}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -759,7 +814,7 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
             className="relative flex items-center gap-2 px-4 py-2 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8] text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
           >
             <Smartphone className="w-4 h-4 text-[#D89B3C]" />
-            <span>SMARTPHONE [P]</span>
+            <span>{pick('SMARTPHONE [P]', '加密手机 [P]')}</span>
             {unreadSmsCount > 0 && (
               <span className="ml-1 px-1.5 py-0.5 rounded bg-[#D89B3C] text-[#080B0E] font-bold text-[10px] tabular-nums">
                 {unreadSmsCount}
@@ -776,7 +831,9 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
               className="flex items-center gap-2 px-4 py-2 rounded border border-[#4FA3B8]/50 bg-[#12171D] hover:bg-[#4FA3B8]/15 text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
             >
               <Terminal className="w-4 h-4 text-[#4FA3B8]" />
-              <span>WORKSTATION OS (GreyOS) [C]</span>
+              <span>
+                {pick('WORKSTATION OS (GreyOS) [C]', '工作站终端 (GreyOS) [C]')}
+              </span>
             </button>
           )}
 
@@ -787,7 +844,9 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
             className="flex items-center gap-2 px-4 py-2 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8] text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
           >
             <BookOpen className="w-4 h-4 text-[#4FA3B8]" />
-            <span>FORENSIC TIMELINE &amp; NOTES [J]</span>
+            <span>
+              {pick('FORENSIC TIMELINE & NOTES [J]', '取证时间线与笔记 [J]')}
+            </span>
             <span className="text-[#4FA3B8] tabular-nums">
               ({state.flags.evidence_count}/6)
             </span>
@@ -800,7 +859,9 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
             className="flex items-center gap-2 px-4 py-2 rounded border border-[#469A6C]/50 bg-[#12171D] hover:border-[#469A6C] text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
           >
             <BookOpen className="w-4 h-4 text-[#469A6C]" />
-            <span>FIELD MANUAL &amp; NETLAB [M]</span>
+            <span>
+              {pick('FIELD MANUAL & NETLAB [M]', '外勤手册与实验台 [M]')}
+            </span>
             <span className="text-[#469A6C] tabular-nums">
               ({state.learning.completedLessonIds.length}/12)
             </span>
@@ -809,27 +870,29 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
 
         {/* Gated Story Progression Indicator (Validates State Machine on Click) */}
         <div className="flex items-center gap-2 text-xs font-mono">
-          <span className="text-[#8E98A4] hidden sm:inline">STORY STAGE:</span>
+          <span className="text-[#8E98A4] hidden sm:inline">
+            {pick('STORY STAGE:', '剧情阶段：')}
+          </span>
           {(
             [
               {
                 id: 'APARTMENT_NIGHT',
-                label: '01. Apt 4B',
+                label: pick('01. Apt 4B', '01. 4B 公寓'),
                 allowed: canTransitionToScene(state, 'APARTMENT_NIGHT').allowed,
               },
               {
                 id: 'STREET_NIGHT',
-                label: '02. 4th Ave',
+                label: pick('02. 4th Ave', '02. 第四大道'),
                 allowed: streetCheck.allowed,
               },
               {
                 id: 'LAUNDROMAT',
-                label: '03. Laundromat',
+                label: pick('03. Laundromat', '03. 洗衣房'),
                 allowed: laundromatCheck.allowed,
               },
               {
                 id: 'APARTMENT_RETURN',
-                label: '04. Apt Return',
+                label: pick('04. Apt Return', '04. 深夜归来'),
                 allowed: returnCheck.allowed,
               },
             ] as { id: SceneId; label: string; allowed: boolean }[]

@@ -46,18 +46,22 @@ import {
   SourceTrackFilter,
 } from './learning/lessonTypes';
 import { CHAPTER_ONE_ENDINGS } from './data/storyData';
+import { useLanguage } from './i18n/LanguageContext';
 import { TitleScreen } from './components/TitleScreen';
 import { CinematicSceneView } from './scenes/CinematicSceneView';
 import { PhoneOverlay } from './ui/PhoneOverlay';
 import { DialogueOverlay } from './ui/DialogueOverlay';
 import { JournalModal } from './ui/JournalModal';
 import { KnowledgeCodex } from './ui/KnowledgeCodex';
+import { SettingsModal } from './ui/SettingsModal';
 import { VirtualDesktopModal } from './computer/VirtualDesktopModal';
 import { ForensicTimelineView } from './components/ForensicTimelineView';
 import { RotateCcw, Eye, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
 
 export default function App() {
+  const { pick, translateFirstChoice } = useLanguage();
   const [state, setState] = useState<DeadAirState>(() => loadDeadAirState());
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Sync document.body.dataset.state for automated shell handshake
   useEffect(() => {
@@ -98,11 +102,23 @@ export default function App() {
     }));
   }, []);
 
+  const handleOpenSettings = useCallback(() => {
+    soundFX.playTone('click', state.soundEnabled);
+    setSettingsOpen(true);
+  }, [state.soundEnabled]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (settingsOpen) {
+        if (e.key === 'Escape') {
+          setSettingsOpen(false);
+        }
+        return;
+      }
 
       if (state.shellState === 'title') {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -148,6 +164,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    settingsOpen,
     state.shellState,
     state.currentScene,
     state.soundEnabled,
@@ -259,13 +276,23 @@ export default function App() {
 
   if (state.shellState === 'title') {
     return (
-      <TitleScreen
-        hasSavedProgress={hasSavedProgress}
-        soundEnabled={state.soundEnabled}
-        onStartGame={handleStartGame}
-        onResetAndStart={handleResetAndStart}
-        onToggleSound={handleToggleSound}
-      />
+      <>
+        <TitleScreen
+          hasSavedProgress={hasSavedProgress}
+          soundEnabled={state.soundEnabled}
+          onStartGame={handleStartGame}
+          onResetAndStart={handleResetAndStart}
+          onToggleSound={handleToggleSound}
+          onOpenSettings={handleOpenSettings}
+        />
+        {settingsOpen && (
+          <SettingsModal
+            soundEnabled={state.soundEnabled}
+            onToggleSound={handleToggleSound}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -294,6 +321,7 @@ export default function App() {
           soundFX.playTone('click', state.soundEnabled);
           setState((prev) => ({ ...prev, activeOverlay: 'FIELD_MANUAL' }));
         }}
+        onOpenSettings={handleOpenSettings}
         onTransitionScene={onTransitionScene}
         onToggleSound={handleToggleSound}
         onToggleDebugMode={handleToggleDebugMode}
@@ -387,6 +415,15 @@ export default function App() {
         />
       )}
 
+      {/* Settings Modal (Accessible Anytime) */}
+      {settingsOpen && (
+        <SettingsModal
+          soundEnabled={state.soundEnabled}
+          onToggleSound={handleToggleSound}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
       {/* Chapter 1 Multi-Ending Settlement Finale Modal */}
       {state.shellState === 'gameover' && endingReport && (
         <div
@@ -397,10 +434,13 @@ export default function App() {
             {/* Core Twist Header */}
             <div className="border-b border-white/10 pb-5">
               <div className="text-xs font-mono uppercase tracking-[0.25em] text-[#C94B4B] mb-2">
-                REMOTE CARRIER TERMINATED · 03:16 AM · APT 4B BLACKOUT
+                {pick(
+                  'REMOTE CARRIER TERMINATED · 03:16 AM · APT 4B BLACKOUT',
+                  '远程载体链路中断 · 凌晨 03:16 · 4B 公寓断电静默'
+                )}
               </div>
               <h1 className="text-3xl md:text-4xl font-extrabold font-mono tracking-[0.14em] text-[#E3E7EB] mb-3">
-                “WE KNOW WHO YOU ARE.”
+                {pick('“WE KNOW WHO YOU ARE.”', '“我们知道你是谁。”')}
               </h1>
 
               {/* Dynamic Ending Banner */}
@@ -415,22 +455,16 @@ export default function App() {
                 }`}
               >
                 <div className="text-xs font-mono uppercase tracking-[0.2em] text-[#4FA3B8] mb-1">
-                  {endingReport.code} · CHAPTER 1 OUTCOME
+                  {endingReport.code} · {pick('CHAPTER 1 OUTCOME', '第一章结局')}
                 </div>
                 <h2 className="text-xl md:text-2xl font-bold text-[#E3E7EB]">
-                  {endingReport.title}{' '}
-                  <span className="text-base font-normal text-[#C2CAD3]">
-                    / {endingReport.titleZh}
-                  </span>
+                  {pick(endingReport.title, endingReport.titleZh)}
                 </h2>
                 <div className="text-xs font-mono text-[#D89B3C] mt-1">
-                  {endingReport.subtitle} · {endingReport.subtitleZh}
+                  {pick(endingReport.subtitle, endingReport.subtitleZh)}
                 </div>
                 <p className="text-sm text-[#E3E7EB] leading-relaxed mt-3">
-                  {endingReport.epilogue}
-                </p>
-                <p className="text-xs text-[#8E98A4] leading-relaxed mt-2">
-                  {endingReport.epilogueZh}
+                  {pick(endingReport.epilogue, endingReport.epilogueZh)}
                 </p>
               </div>
             </div>
@@ -439,87 +473,124 @@ export default function App() {
             <div>
               <div className="text-xs font-mono uppercase tracking-[0.2em] text-[#4FA3B8] mb-3 flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4" />
-                <span>CHAPTER 1 SETTLEMENT REPORT · 第一章决策与数值结算</span>
+                <span>
+                  {pick(
+                    'CHAPTER 1 SETTLEMENT REPORT',
+                    '第一章决策与数值结算报告'
+                  )}
+                </span>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono text-xs tabular-nums">
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">FIRST RESPONSE</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('FIRST RESPONSE', '首次回应抉择')}
+                  </div>
                   <div className="text-sm font-semibold text-[#4FA3B8] mt-1">
-                    {state.flags.first_choice || 'NONE'}
+                    {translateFirstChoice(state.flags.first_choice)}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">NADIA TRUST</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('NADIA TRUST', 'NADIA 信任度')}
+                  </div>
                   <div className="text-sm font-semibold text-[#469A6C] mt-1">
                     {state.flags.trust_nadia}%
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">CORPORATE SUSPICION</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('CORPORATE SUSPICION', '企业怀疑度')}
+                  </div>
                   <div className="text-sm font-semibold text-[#C94B4B] mt-1">
                     {state.flags.corporate_suspicion}%
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">PLAYER EXPOSURE</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('PLAYER EXPOSURE', '行动暴露度')}
+                  </div>
                   <div className="text-sm font-semibold text-[#D89B3C] mt-1">
                     {state.flags.player_exposure}%
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">EVIDENCE LOGGED</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('EVIDENCE LOGGED', '已归档证据')}
+                  </div>
                   <div className="text-sm font-semibold text-[#E3E7EB] mt-1">
                     {state.flags.evidence_count} / 6
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">TIMELINE CORRELATED</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('TIMELINE CORRELATED', '时间线串联')}
+                  </div>
                   <div className="text-sm font-semibold text-[#469A6C] mt-1">
-                    {state.flags.timeline_correlated ? 'YES' : 'NO'}
+                    {state.flags.timeline_correlated
+                      ? pick('YES', '已完成')
+                      : pick('NO', '未完成')}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">JOURNALIST CHANNEL</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('JOURNALIST CHANNEL', '记者渠道')}
+                  </div>
                   <div className="text-sm font-semibold text-[#4FA3B8] mt-1">
                     {state.flags.rhea_allied
-                      ? 'ALLIED DEAD-DROP'
+                      ? pick('ALLIED DEAD-DROP', '已结盟加密暗箱')
                       : state.flags.journalist_contact
-                      ? 'CONTACTED ONLY'
-                      : 'NONE'}
+                      ? pick('CONTACTED ONLY', '仅初步接触')
+                      : pick('NONE', '未接触')}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">MOTH CONTACTED</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('MOTH CONTACTED', 'MOTH 联络')}
+                  </div>
                   <div className="text-sm font-semibold text-[#D89B3C] mt-1">
-                    {state.flags.contacted_moth ? 'ACTIVE' : 'UNREAD'}
+                    {state.flags.contacted_moth
+                      ? pick('ACTIVE', '已建立联络')
+                      : pick('UNREAD', '未读取')}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">HOSTS COMPROMISED</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('HOSTS COMPROMISED', '已渗透主机')}
+                  </div>
                   <div className="text-sm font-semibold text-[#469A6C] mt-1">
                     {state.flags.compromised_hosts_count} / 3
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">DARK-FIBER PROXY</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('DARK-FIBER PROXY', '暗光纤代理')}
+                  </div>
                   <div className="text-sm font-semibold text-[#4FA3B8] mt-1">
-                    {state.flags.relay_tunnel_active ? 'ROUTED (-10% EXP)' : 'DIRECT'}
+                    {state.flags.relay_tunnel_active
+                      ? pick('ROUTED (-10% EXP)', '已绕行（暴露 -10%）')
+                      : pick('DIRECT', '直连')}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">CAMERA #04 NVRAM</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('CAMERA #04 NVRAM', '04 号监控缓存')}
+                  </div>
                   <div className="text-sm font-semibold text-[#469A6C] mt-1">
                     {state.flags.camera_scrubbed
-                      ? 'SCRUBBED'
+                      ? pick('SCRUBBED', '已抹除')
                       : state.flags.camera_tracked
-                      ? 'GAIT LOCKED'
-                      : 'UNTOUCHED'}
+                      ? pick('GAIT LOCKED', '步态已锁定')
+                      : pick('UNTOUCHED', '未处理')}
                   </div>
                 </div>
                 <div className="p-3 rounded border border-white/10 bg-[#12171D]">
-                  <div className="text-[#8E98A4]">KEYRING COUNTER-PROOF</div>
+                  <div className="text-[#8E98A4]">
+                    {pick('KEYRING COUNTER-PROOF', '密钥环反证')}
+                  </div>
                   <div className="text-sm font-semibold text-[#4FA3B8] mt-1">
-                    {state.flags.counter_proof_secured ? 'SECURED (M. HALE)' : 'MISSING'}
+                    {state.flags.counter_proof_secured
+                      ? pick('SECURED (M. HALE)', '已固定（M. HALE）')
+                      : pick('MISSING', '缺失')}
                   </div>
                 </div>
               </div>
@@ -529,7 +600,7 @@ export default function App() {
             <div>
               <div className="text-xs font-mono uppercase tracking-[0.2em] text-[#4FA3B8] mb-3 flex items-center gap-2">
                 <Users className="w-4 h-4" />
-                <span>CHARACTER STATUS &amp; FATES · 关键人物命运</span>
+                <span>{pick('CHARACTER STATUS & FATES', '关键人物命运')}</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {endingReport.characterFates.map((cf) => (
@@ -541,10 +612,7 @@ export default function App() {
                       {cf.name}
                     </div>
                     <div className="text-xs text-[#C2CAD3] mt-1">
-                      {cf.status}
-                    </div>
-                    <div className="text-[11px] text-[#8E98A4] mt-0.5">
-                      {cf.statusZh}
+                      {pick(cf.status, cf.statusZh)}
                     </div>
                   </div>
                 ))}
@@ -554,10 +622,10 @@ export default function App() {
             {/* Chapter 2 Narrative Hook */}
             <div className="p-4 rounded border border-[#4FA3B8]/40 bg-[#4FA3B8]/10">
               <div className="text-xs font-mono font-semibold text-[#4FA3B8]">
-                {endingReport.chapterTwoHook}
-              </div>
-              <div className="text-xs text-[#C2CAD3] mt-1">
-                {endingReport.chapterTwoHookZh}
+                {pick(
+                  endingReport.chapterTwoHook,
+                  endingReport.chapterTwoHookZh
+                )}
               </div>
             </div>
 
@@ -575,8 +643,9 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs font-mono text-[#469A6C]">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  CHAPTER 1 COMPLETED — {endingReport.code}:{' '}
-                  {endingReport.title}
+                  {pick('CHAPTER 1 COMPLETED —', '第一章已通关 ——')}{' '}
+                  {endingReport.code}:{' '}
+                  {pick(endingReport.title, endingReport.titleZh)}
                 </span>
               </div>
 
@@ -594,7 +663,7 @@ export default function App() {
                   className="flex items-center gap-2 px-4 py-2.5 rounded border border-[#4FA3B8]/50 bg-[#12171D] hover:bg-[#4FA3B8]/20 text-xs font-mono text-[#E3E7EB] cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5 text-[#4FA3B8]" />
-                  <span>RETURN TO SCENE / 继续调查</span>
+                  <span>{pick('RETURN TO SCENE', '返回场景继续调查')}</span>
                 </button>
 
                 <button
@@ -604,7 +673,7 @@ export default function App() {
                   className="flex items-center gap-2 px-5 py-2.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] text-[#080B0E] font-mono font-semibold text-xs uppercase tracking-wider cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>REPLAY CHAPTER 1 / 重新开始</span>
+                  <span>{pick('REPLAY CHAPTER 1', '重新开始第一章')}</span>
                 </button>
               </div>
             </div>

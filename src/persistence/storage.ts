@@ -1091,6 +1091,52 @@ export function saveDeadAirState(state: DeadAirState): void {
   }
 }
 
+export function exportDeadAirSaveJson(state: DeadAirState): string {
+  const payload = {
+    format: 'cybersim_save_backup',
+    version: CURRENT_SAVE_VERSION,
+    exportedAt: new Date().toISOString(),
+    state: {
+      ...state,
+      saveVersion: CURRENT_SAVE_VERSION,
+    },
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseImportedDeadAirSave(
+  rawJson: string
+): { ok: true; state: DeadAirState } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: 'INVALID_JSON' };
+  }
+
+  let candidate: unknown = parsed;
+  if (
+    isPlainObject(parsed) &&
+    parsed.format === 'cybersim_save_backup' &&
+    isPlainObject(parsed.state)
+  ) {
+    candidate = parsed.state;
+  }
+
+  if (isValidV3SaveShape(candidate)) {
+    return { ok: true, state: migrateDeadAirSave(candidate, false) };
+  }
+
+  if (isValidLegacySaveShape(candidate)) {
+    const migrated = migrateDeadAirSave(candidate, false);
+    if (isValidV3SaveShape(migrated)) {
+      return { ok: true, state: migrated };
+    }
+  }
+
+  return { ok: false, error: 'INVALID_SAVE_SCHEMA' };
+}
+
 export function clearDeadAirSave(): DeadAirState {
   if (typeof window !== 'undefined') {
     try {

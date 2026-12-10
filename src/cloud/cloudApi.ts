@@ -23,6 +23,7 @@ export interface CloudSaveDetail extends CloudSaveSummary {
 export interface AuthResponse {
   user: CloudUser | null;
   storage?: 'postgres' | 'file' | 'memory';
+  recoveryCode?: string;
 }
 
 export class CloudApiError extends Error {
@@ -82,6 +83,17 @@ export async function loginAccount(
   return requestJson<AuthResponse>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function resetPasswordWithRecovery(
+  username: string,
+  recoveryCode: string,
+  newPassword: string
+): Promise<AuthResponse> {
+  return requestJson<AuthResponse>('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ username, recoveryCode, newPassword }),
   });
 }
 

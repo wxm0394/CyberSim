@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 
@@ -23,9 +26,9 @@ function makeValidSaveState(overrides = {}) {
   };
 }
 
-async function startTestServer() {
+async function startTestServer(extraOptions = {}) {
   const db = await createDatabase({ databaseUrl: '', filePath: ':memory:' });
-  const app = createApp(db, { disableRateLimit: true });
+  const app = createApp(db, { disableRateLimit: true, ...extraOptions });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -47,9 +50,15 @@ function extractCookie(res) {
 }
 
 test('CyberSim Cloud Accounts & Saves Backend API', async (t) => {
-  const srv = await startTestServer();
+  const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'cybersim-dist-'));
+  fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(tmpDist, 'index.html'), '<!doctype html><title>CyberSim</title>');
+  fs.writeFileSync(path.join(tmpDist, 'assets', 'app-abc123.js'), 'console.log("ok");');
+
+  const srv = await startTestServer({ distDir: tmpDist });
   t.after(async () => {
     await srv.close();
+    fs.rmSync(tmpDist, { recursive: true, force: true });
   });
 
   await t.test('1. health check reports ok and storage kind', async () => {
@@ -61,8 +70,9 @@ test('CyberSim Cloud Accounts & Saves Backend API', async (t) => {
   });
 
   let cookieA = '';
+  let recoveryCodeA = '';
 
-  await t.test('2. registers user, rejects duplicate username, sets HttpOnly cookie', async () => {
+  await t.test('2. registers user, returns recoveryCode, rejects duplicate username, sets HttpOnly cookie', async () => {
     const bad = await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -78,6 +88,8 @@ test('CyberSim Cloud Accounts & Saves Backend API', async (t) => {
     assert.equal(res.status, 201);
     const body = await res.json();
     assert.equal(body.user.username, 'Eli_Ward');
+    assert.match(body.recoveryCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    recoveryCodeA = body.recoveryCode;
     const setCookie = res.headers.get('set-cookie') || '';
     assert.match(setCookie, /cybersim_session=/);
     assert.match(setCookie, /HttpOnly/i);
@@ -209,5 +221,76 @@ test('CyberSim Cloud Accounts & Saves Backend API', async (t) => {
     });
     const afterLogoutBody = await afterLogout.json();
     assert.equal(afterLogoutBody.user, null);
+  });
+
+  await t.test('6. resets password with one-time recovery code, rotates code, and revokes old sessions', async () => {
+    // Wrong recovery code rejected
+    const badReset = await fetch(`${srv.baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'Eli_Ward',
+        recoveryCode: 'AAAA-BBBB-CCCC-DDDD',
+        newPassword: 'newpassword123',
+      }),
+    });
+    assert.equal(badReset.status, 401);
+
+    // Valid recovery code (lowercase & without hyphens) succeeds
+    const normalizedInput = recoveryCodeA.replace(/-/g, '').toLowerCase();
+    const okReset = await fetch(`${srv.baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'eli_ward',
+        recoveryCode: normalizedInput,
+        newPassword: 'newpassword456',
+      }),
+    });
+    assert.equal(okReset.status, 200);
+    const resetBody = await okReset.json();
+    assert.equal(resetBody.user.username, 'Eli_Ward');
+    assert.match(resetBody.recoveryCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.notEqual(resetBody.recoveryCode, recoveryCodeA);
+
+    // Old session cookieA is revoked
+    const oldMe = await fetch(`${srv.baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookieA },
+    });
+    const oldMeBody = await oldMe.json();
+    assert.equal(oldMeBody.user, null);
+
+    // Old recovery code cannot be reused
+    const reuseReset = await fetch(`${srv.baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'Eli_Ward',
+        recoveryCode: recoveryCodeA,
+        newPassword: 'anotherpassword',
+      }),
+    });
+    assert.equal(reuseReset.status, 401);
+
+    // New password works for login
+    const loginNew = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Eli_Ward', password: 'newpassword456' }),
+    });
+    assert.equal(loginNew.status, 200);
+  });
+
+  await t.test('7. serves immutable cache headers for /assets/* and no-store for index.html', async () => {
+    const assetRes = await fetch(`${srv.baseUrl}/assets/app-abc123.js`);
+    assert.equal(assetRes.status, 200);
+    const assetCache = assetRes.headers.get('cache-control') || '';
+    assert.match(assetCache, /immutable/i);
+    assert.match(assetCache, /max-age=31536000/i);
+
+    const htmlRes = await fetch(`${srv.baseUrl}/`);
+    assert.equal(htmlRes.status, 200);
+    const htmlCache = htmlRes.headers.get('cache-control') || '';
+    assert.match(htmlCache, /no-store/i);
   });
 });

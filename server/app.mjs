@@ -5,14 +5,17 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
   VALID_SAVE_SLOTS,
+  generateRecoveryCode,
   generateSessionToken,
   hashPassword,
+  hashRecoveryCode,
   hashSessionToken,
   parseCookies,
   validatePassword,
   validateSavePayload,
   validateUsername,
   verifyPassword,
+  verifyRecoveryCode,
 } from './auth.mjs';
 
 function createRateLimiter({ windowMs, max }) {
@@ -119,6 +122,7 @@ export function createApp(db, options = {}) {
 
   // Health & storage mode endpoint
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       storage: db.kind,
@@ -136,12 +140,16 @@ export function createApp(db, options = {}) {
       if (!p.ok) return res.status(400).json({ error: p.error });
 
       const passwordHash = hashPassword(p.password);
+      const recoveryCode = generateRecoveryCode();
+      const recoveryCodeHash = hashRecoveryCode(recoveryCode);
+
       let user;
       try {
         user = await db.createUser({
           username: u.username,
           usernameLower: u.usernameLower,
           passwordHash,
+          recoveryCodeHash,
         });
       } catch (err) {
         if (err && err.code === 'USERNAME_EXISTS') {
@@ -161,6 +169,7 @@ export function createApp(db, options = {}) {
       return res.status(201).json({
         user: { id: user.id, username: user.username },
         storage: db.kind,
+        recoveryCode,
       });
     } catch (err) {
       return next(err);
@@ -204,6 +213,62 @@ export function createApp(db, options = {}) {
     }
   });
 
+  app.post('/api/auth/reset-password', authLimiter, async (req, res, next) => {
+    try {
+      const username =
+        typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+      const recoveryCode =
+        typeof req.body?.recoveryCode === 'string' ? req.body.recoveryCode : '';
+
+      if (!username || !recoveryCode.trim()) {
+        return res.status(400).json({
+          error: 'Username and recovery code are required.',
+        });
+      }
+
+      const p = validatePassword(req.body?.newPassword);
+      if (!p.ok) return res.status(400).json({ error: p.error });
+
+      const user = await db.findUserByUsername(username.toLowerCase());
+      if (
+        !user ||
+        !verifyRecoveryCode(recoveryCode, user.recoveryCodeHash)
+      ) {
+        return res.status(401).json({
+          error: 'Invalid username or recovery code.',
+        });
+      }
+
+      const newPasswordHash = hashPassword(p.password);
+      const nextRecoveryCode = generateRecoveryCode();
+      const nextRecoveryCodeHash = hashRecoveryCode(nextRecoveryCode);
+
+      await db.updateUserPasswordAndRecovery({
+        userId: user.id,
+        passwordHash: newPasswordHash,
+        recoveryCodeHash: nextRecoveryCodeHash,
+      });
+
+      // Revoke all previous sessions and issue a fresh session
+      await db.deleteUserSessions(user.id);
+      const token = generateSessionToken();
+      await db.createSession({
+        tokenHash: hashSessionToken(token),
+        userId: user.id,
+        expiresAt: Date.now() + SESSION_TTL_MS,
+      });
+      setSessionCookie(req, res, token);
+
+      return res.json({
+        user: { id: user.id, username: user.username },
+        storage: db.kind,
+        recoveryCode: nextRecoveryCode,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   app.post('/api/auth/logout', async (req, res, next) => {
     try {
       if (req.sessionTokenHash) {
@@ -217,6 +282,7 @@ export function createApp(db, options = {}) {
   });
 
   app.get('/api/auth/me', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     return res.json({
       user: req.user ? { id: req.user.id, username: req.user.username } : null,
       storage: db.kind,
@@ -226,6 +292,7 @@ export function createApp(db, options = {}) {
   // Cloud Save endpoints
   app.get('/api/saves', requireAuth, async (req, res, next) => {
     try {
+      res.setHeader('Cache-Control', 'no-store');
       const saves = await db.listSaves(req.user.id);
       return res.json({ saves });
     } catch (err) {
@@ -235,6 +302,7 @@ export function createApp(db, options = {}) {
 
   app.get('/api/saves/:slot', requireAuth, async (req, res, next) => {
     try {
+      res.setHeader('Cache-Control', 'no-store');
       const slot = req.params.slot;
       if (!VALID_SAVE_SLOTS.includes(slot)) {
         return res.status(400).json({ error: 'Invalid save slot.' });
@@ -298,15 +366,36 @@ export function createApp(db, options = {}) {
     res.status(404).json({ error: 'API route not found.' });
   });
 
-  // Serve built Vite SPA static assets
+  // Serve built Vite SPA static assets with immutable caching for hashed bundles
   if (fs.existsSync(distDir)) {
+    const assetsDir = path.join(distDir, 'assets');
+    if (fs.existsSync(assetsDir)) {
+      app.use(
+        '/assets',
+        express.static(assetsDir, {
+          maxAge: '365d',
+          immutable: true,
+        })
+      );
+    }
+
     app.use(
       express.static(distDir, {
         index: 'index.html',
         maxAge: '1h',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader(
+              'Cache-Control',
+              'no-cache, no-store, must-revalidate'
+            );
+          }
+        },
       })
     );
+
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

@@ -41,8 +41,14 @@ async function createPostgresDatabase(connectionString) {
       username TEXT NOT NULL UNIQUE,
       username_lower TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
+      recovery_code_hash TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
+    ALTER TABLE cybersim_users
+      ADD COLUMN IF NOT EXISTS recovery_code_hash TEXT;
   `);
 
   await pool.query(`
@@ -76,14 +82,14 @@ async function createPostgresDatabase(connectionString) {
   return {
     kind: 'postgres',
 
-    async createUser({ username, usernameLower, passwordHash }) {
+    async createUser({ username, usernameLower, passwordHash, recoveryCodeHash }) {
       const id = crypto.randomUUID();
       try {
         const res = await pool.query(
-          `INSERT INTO cybersim_users (id, username, username_lower, password_hash)
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO cybersim_users (id, username, username_lower, password_hash, recovery_code_hash)
+           VALUES ($1, $2, $3, $4, $5)
            RETURNING id, username, created_at`,
-          [id, username, usernameLower, passwordHash]
+          [id, username, usernameLower, passwordHash, recoveryCodeHash || null]
         );
         const row = res.rows[0];
         return {
@@ -103,7 +109,7 @@ async function createPostgresDatabase(connectionString) {
 
     async findUserByUsername(usernameLower) {
       const res = await pool.query(
-        `SELECT id, username, username_lower, password_hash, created_at
+        `SELECT id, username, username_lower, password_hash, recovery_code_hash, created_at
          FROM cybersim_users
          WHERE username_lower = $1`,
         [usernameLower]
@@ -115,8 +121,22 @@ async function createPostgresDatabase(connectionString) {
         username: row.username,
         usernameLower: row.username_lower,
         passwordHash: row.password_hash,
+        recoveryCodeHash: row.recovery_code_hash || null,
         createdAt: row.created_at.toISOString(),
       };
+    },
+
+    async updateUserPasswordAndRecovery({
+      userId,
+      passwordHash,
+      recoveryCodeHash,
+    }) {
+      await pool.query(
+        `UPDATE cybersim_users
+         SET password_hash = $2, recovery_code_hash = $3
+         WHERE id = $1`,
+        [userId, passwordHash, recoveryCodeHash || null]
+      );
     },
 
     async createSession({ tokenHash, userId, expiresAt }) {
@@ -149,6 +169,12 @@ async function createPostgresDatabase(connectionString) {
     async deleteSession(tokenHash) {
       await pool.query(`DELETE FROM cybersim_sessions WHERE token_hash = $1`, [
         tokenHash,
+      ]);
+    },
+
+    async deleteUserSessions(userId) {
+      await pool.query(`DELETE FROM cybersim_sessions WHERE user_id = $1`, [
+        userId,
       ]);
     },
 
@@ -273,7 +299,7 @@ async function createFileDatabase(filePath) {
   return {
     kind: isMemory ? 'memory' : 'file',
 
-    async createUser({ username, usernameLower, passwordHash }) {
+    async createUser({ username, usernameLower, passwordHash, recoveryCodeHash }) {
       if (store.users.some((u) => u.usernameLower === usernameLower)) {
         const dupErr = new Error('USERNAME_EXISTS');
         dupErr.code = 'USERNAME_EXISTS';
@@ -284,6 +310,7 @@ async function createFileDatabase(filePath) {
         username,
         usernameLower,
         passwordHash,
+        recoveryCodeHash: recoveryCodeHash || null,
         createdAt: new Date().toISOString(),
       };
       store.users.push(user);
@@ -293,6 +320,18 @@ async function createFileDatabase(filePath) {
 
     async findUserByUsername(usernameLower) {
       return store.users.find((u) => u.usernameLower === usernameLower) || null;
+    },
+
+    async updateUserPasswordAndRecovery({
+      userId,
+      passwordHash,
+      recoveryCodeHash,
+    }) {
+      const user = store.users.find((u) => u.id === userId);
+      if (!user) return;
+      user.passwordHash = passwordHash;
+      user.recoveryCodeHash = recoveryCodeHash || null;
+      persist();
     },
 
     async createSession({ tokenHash, userId, expiresAt }) {
@@ -322,6 +361,12 @@ async function createFileDatabase(filePath) {
     async deleteSession(tokenHash) {
       const before = store.sessions.length;
       store.sessions = store.sessions.filter((s) => s.tokenHash !== tokenHash);
+      if (store.sessions.length !== before) persist();
+    },
+
+    async deleteUserSessions(userId) {
+      const before = store.sessions.length;
+      store.sessions = store.sessions.filter((s) => s.userId !== userId);
       if (store.sessions.length !== before) persist();
     },
 

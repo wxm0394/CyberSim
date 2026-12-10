@@ -1,23 +1,33 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Cloud,
   CloudOff,
   Download,
+  Upload,
   LogOut,
   Save,
   Trash2,
   User,
   UserPlus,
   LogIn,
+  KeyRound,
+  Copy,
+  Check,
   X,
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  FileJson,
+  GitMerge,
 } from 'lucide-react';
 import { DeadAirState, SceneId } from '../game/types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useCloud } from '../cloud/CloudContext';
-import { CloudSaveSlot } from '../cloud/cloudApi';
+import { CloudSaveSlot, CloudSaveSummary } from '../cloud/cloudApi';
+import {
+  exportDeadAirSaveJson,
+  parseImportedDeadAirSave,
+} from '../persistence/storage';
 
 interface AccountSavesModalProps {
   currentState: DeadAirState;
@@ -25,6 +35,20 @@ interface AccountSavesModalProps {
   onLoadCloudState: (loaded: DeadAirState) => void;
   onClose: () => void;
 }
+
+type MergePromptState =
+  | null
+  | {
+      kind: 'upload_guest';
+    }
+  | {
+      kind: 'conflict';
+      cloudTarget: CloudSaveSummary;
+    }
+  | {
+      kind: 'resume_cloud';
+      cloudTarget: CloudSaveSummary;
+    };
 
 const SLOTS: { id: CloudSaveSlot; en: string; zh: string; isAuto?: boolean }[] =
   [
@@ -41,6 +65,15 @@ const SCENE_LABELS: Record<SceneId, { en: string; zh: string }> = {
   APARTMENT_RETURN: { en: 'Apt 4B (Return)', zh: '4B 公寓（深夜归来）' },
 };
 
+function hasMeaningfulProgress(state: DeadAirState): boolean {
+  return (
+    state.flags.evidence_count > 0 ||
+    state.flags.voicemail_played ||
+    state.currentScene !== 'APARTMENT_NIGHT' ||
+    state.shellState === 'gameover'
+  );
+}
+
 export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
   currentState,
   canSaveCurrent,
@@ -54,8 +87,12 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     storageMode,
     saves,
     syncStatus,
+    pendingRecoveryCode,
+    dismissRecoveryCode,
+    setCloudSyncPaused,
     register,
     login,
+    resetPassword,
     logout,
     refreshSaves,
     saveToSlot,
@@ -63,20 +100,58 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     deleteSlot,
   } = useCloud();
 
-  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'reset'>(
+    'login'
+  );
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryInput, setRecoveryInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [mergePrompt, setMergePrompt] = useState<MergePromptState>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const localHasProgress = hasMeaningfulProgress(currentState);
+
+  const evaluateMergePrompt = (cloudSaves: CloudSaveSummary[]) => {
+    const primaryCloud =
+      cloudSaves.find((s) => s.slot === 'autosave') || cloudSaves[0] || null;
+
+    if (localHasProgress && primaryCloud) {
+      setMergePrompt({ kind: 'conflict', cloudTarget: primaryCloud });
+      setCloudSyncPaused(true);
+    } else if (localHasProgress && !primaryCloud) {
+      setMergePrompt({ kind: 'upload_guest' });
+      setCloudSyncPaused(true);
+    } else if (!localHasProgress && primaryCloud) {
+      setMergePrompt({ kind: 'resume_cloud', cloudTarget: primaryCloud });
+      setCloudSyncPaused(false);
+    } else {
+      setMergePrompt(null);
+      setCloudSyncPaused(false);
+    }
+  };
+
+  const handleCloseModal = () => {
+    // If user closes modal without clicking a conflict button, unpause only if no conflict is active
+    if (!mergePrompt) {
+      setCloudSyncPaused(false);
+    }
+    onClose();
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setNoticeMsg(null);
 
-    if (authTab === 'register' && password !== confirmPassword) {
+    if (
+      (authTab === 'register' || authTab === 'reset') &&
+      password !== confirmPassword
+    ) {
       setErrorMsg(
         pick('Passwords do not match.', '两次输入的密码不一致。')
       );
@@ -89,18 +164,35 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
         await register(username.trim(), password);
         setNoticeMsg(
           pick(
-            'Account created! You can now save and load progress across devices.',
-            '账号注册成功！现在可以跨设备云端存档与读档。'
+            'Account created! Please save your one-time recovery code below.',
+            '注册成功！请务必妥善保存下方的一次性找回恢复码。'
           )
         );
-      } else {
-        await login(username.trim(), password);
-        setNoticeMsg(
-          pick('Signed in successfully.', '登录成功，已同步你的云端存档列表。')
+        if (localHasProgress) {
+          setMergePrompt({ kind: 'upload_guest' });
+          setCloudSyncPaused(true);
+        }
+      } else if (authTab === 'reset') {
+        const result = await resetPassword(
+          username.trim(),
+          recoveryInput.trim(),
+          password
         );
+        setNoticeMsg(
+          pick(
+            'Password reset! Your recovery code has been rotated — save the new code below.',
+            '密码已重置并自动登录！旧恢复码已失效，请保存下方的新恢复码。'
+          )
+        );
+        evaluateMergePrompt(result.saves);
+      } else {
+        const result = await login(username.trim(), password);
+        setNoticeMsg(pick('Signed in successfully.', '登录成功。'));
+        evaluateMergePrompt(result.saves);
       }
       setPassword('');
       setConfirmPassword('');
+      setRecoveryInput('');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrorMsg(msg);
@@ -109,23 +201,28 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     }
   };
 
-  const handleSaveSlot = async (slot: CloudSaveSlot) => {
-    setErrorMsg(null);
-    setNoticeMsg(null);
-    setBusy(true);
+  const handleCopyRecoveryCode = async () => {
+    if (!pendingRecoveryCode) return;
     try {
-      const sceneLabel = SCENE_LABELS[currentState.currentScene];
-      await saveToSlot(
-        slot,
-        currentState,
-        isZh ? sceneLabel.zh : sceneLabel.en
-      );
+      await navigator.clipboard.writeText(pendingRecoveryCode);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Fallback: ignore clipboard denial
+    }
+  };
+
+  const handleMergeUploadLocal = async () => {
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await saveToSlot('autosave', currentState);
+      setMergePrompt(null);
+      setCloudSyncPaused(false);
       setNoticeMsg(
         pick(
-          `Progress saved to ${slot.toUpperCase()}.`,
-          `当前进度已上传至云端槽位（${
-            SLOTS.find((s) => s.id === slot)?.zh || slot
-          }）。`
+          'Local guest progress uploaded to Cloud Auto-Save.',
+          '已将本地游客进度上传至自动云存档。'
         )
       );
     } catch (err) {
@@ -135,14 +232,14 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     }
   };
 
-  const handleLoadSlot = async (slot: CloudSaveSlot) => {
-    setErrorMsg(null);
-    setNoticeMsg(null);
+  const handleMergeLoadCloud = async (slot: CloudSaveSlot) => {
     setBusy(true);
+    setErrorMsg(null);
     try {
       const detail = await loadFromSlot(slot);
+      setMergePrompt(null);
+      setCloudSyncPaused(false);
       onLoadCloudState(detail.state);
-      onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -150,14 +247,23 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     }
   };
 
-  const handleDeleteSlot = async (slot: CloudSaveSlot) => {
+  const handleDismissMerge = () => {
+    setMergePrompt(null);
+    setCloudSyncPaused(false);
+  };
+
+  const handleLogout = async () => {
+    setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
-    setBusy(true);
+    setMergePrompt(null);
     try {
-      await deleteSlot(slot);
+      await logout();
       setNoticeMsg(
-        pick('Cloud save slot cleared.', '已删除该云端存档槽位。')
+        pick(
+          'Signed out. Local progress remains in this browser.',
+          '已退出登录，本地浏览器存档仍会保留。'
+        )
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -166,11 +272,138 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     }
   };
 
-  const formatTime = (iso: string) => {
+  const handleSaveSlot = async (slot: CloudSaveSlot) => {
+    setBusy(true);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    try {
+      await saveToSlot(slot, currentState);
+      setCloudSyncPaused(false);
+      setNoticeMsg(
+        pick(`Saved progress to ${slot}.`, `已将当前进度保存至 ${slot}。`)
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoadSlot = async (slot: CloudSaveSlot) => {
+    setBusy(true);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    try {
+      const detail = await loadFromSlot(slot);
+      setMergePrompt(null);
+      setCloudSyncPaused(false);
+      onLoadCloudState(detail.state);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteSlot = async (slot: CloudSaveSlot) => {
+    setBusy(true);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    try {
+      await deleteSlot(slot);
+      setNoticeMsg(pick(`Cleared ${slot}.`, `已清除云存档槽 ${slot}。`));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportJson = () => {
+    setErrorMsg(null);
+    try {
+      const jsonStr = exportDeadAirSaveJson(currentState);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}${String(now.getDate()).padStart(2, '0')}-${String(
+        now.getHours()
+      ).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cybersim-save-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setNoticeMsg(
+        pick(
+          'Exported save backup as JSON file.',
+          '已导出本地 JSON 存档备份文件。'
+        )
+      );
+    } catch {
+      setErrorMsg(
+        pick('Failed to export save file.', '导出存档文件失败，请重试。')
+      );
+    }
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg(null);
+    setNoticeMsg(null);
+
+    if (file.size > 1024 * 1024) {
+      setErrorMsg(
+        pick(
+          'Save file is too large (max 1 MB).',
+          '存档文件过大（最大支持 1 MB）。'
+        )
+      );
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      const parsed = parseImportedDeadAirSave(raw);
+      if (!parsed.ok) {
+        setErrorMsg(
+          parsed.error === 'INVALID_JSON'
+            ? pick(
+                'Invalid JSON file. Please select a CyberSim save backup.',
+                'JSON 格式无效，请选择有效的 CyberSim 存档文件。'
+              )
+            : pick(
+                'Save file failed integrity validation and cannot be loaded.',
+                '存档结构校验未通过，无法导入（可能已损坏或版本不兼容）。'
+              )
+        );
+        return;
+      }
+      setMergePrompt(null);
+      setCloudSyncPaused(false);
+      onLoadCloudState(parsed.state);
+    };
+    reader.onerror = () => {
+      setErrorMsg(
+        pick('Could not read the selected file.', '读取所选文件失败。')
+      );
+    };
+    reader.readAsText(file);
+  };
+
+  const formatDate = (iso: string) => {
     try {
       return new Date(iso).toLocaleString(isZh ? 'zh-CN' : 'en-US', {
-        month: '2-digit',
-        day: '2-digit',
+        month: 'short',
+        day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
       });
@@ -179,109 +412,359 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
     }
   };
 
+  const getSceneLabel = (scene: SceneId) => {
+    const entry = SCENE_LABELS[scene];
+    return entry ? pick(entry.en, entry.zh) : scene;
+  };
+
   return (
     <div
       data-testid="account-saves-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label={pick('Account & Cloud Saves', '账号与云端存档')}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto"
+      onClick={handleCloseModal}
     >
-      <div className="w-full max-w-2xl rounded-lg border border-[#4FA3B8]/50 bg-[#0C1117] text-[#E3E7EB] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        className="w-full max-w-2xl rounded-lg border border-[#4FA3B8]/40 bg-[#0B0F14] text-[#E3E7EB] shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 bg-[#12171D] border-b border-white/10">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-[#10161D] shrink-0">
           <div className="flex items-center gap-2.5">
             {cloudAvailable ? (
               <Cloud className="w-4 h-4 text-[#4FA3B8]" />
             ) : (
-              <CloudOff className="w-4 h-4 text-[#D89B3C]" />
+              <CloudOff className="w-4 h-4 text-[#8E98A4]" />
             )}
-            <div>
-              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#4FA3B8]">
-                {pick('GREYOS CLOUD SYNC', 'GREYOS 云端存档中心')}
-              </div>
-              <h2 className="text-base font-semibold text-[#E3E7EB]">
-                {pick('Account & Cloud Saves', '账号与云端存档')}
-              </h2>
-            </div>
+            <h2 className="text-sm font-mono font-semibold uppercase tracking-[0.16em] text-[#E3E7EB]">
+              {pick('ACCOUNT & CLOUD SAVES', '账号与云存档')}
+            </h2>
           </div>
-
           <button
             type="button"
             data-testid="close-account-modal-btn"
-            onClick={onClose}
+            onClick={handleCloseModal}
+            className="p-1.5 rounded hover:bg-white/10 text-[#8E98A4] hover:text-[#E3E7EB] transition cursor-pointer"
             aria-label={pick('Close', '关闭')}
-            className="p-1.5 rounded border border-white/10 hover:border-white/30 text-[#8E98A4] hover:text-[#E3E7EB] transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4">
-          {!cloudAvailable ? (
-            <div className="p-4 rounded border border-[#D89B3C]/40 bg-[#D89B3C]/10 text-xs text-[#E3E7EB] space-y-2">
-              <div className="font-mono font-semibold text-[#D89B3C] flex items-center gap-2">
-                <CloudOff className="w-4 h-4" />
-                <span>
-                  {pick(
-                    'STATIC HOSTING MODE (LOCAL SAVES ONLY)',
-                    '当前为纯静态托管模式（仅本地存档）'
+        {/* Scrollable Body */}
+        <div className="p-5 space-y-4 overflow-y-auto">
+          {/* Status / Error banners */}
+          {errorMsg && (
+            <div className="flex items-start gap-2 p-3 rounded border border-[#C94B4B]/50 bg-[#C94B4B]/10 text-xs text-[#E3E7EB]">
+              <AlertCircle className="w-4 h-4 text-[#C94B4B] shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {noticeMsg && (
+            <div className="flex items-start gap-2 p-3 rounded border border-[#469A6C]/50 bg-[#469A6C]/10 text-xs text-[#E3E7EB]">
+              <CheckCircle2 className="w-4 h-4 text-[#469A6C] shrink-0 mt-0.5" />
+              <span>{noticeMsg}</span>
+            </div>
+          )}
+
+          {/* One-time Recovery Code Banner */}
+          {pendingRecoveryCode && (
+            <div
+              data-testid="recovery-code-banner"
+              className="p-4 rounded border border-[#D89B3C]/60 bg-[#D89B3C]/10 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-mono font-semibold text-[#D89B3C] uppercase tracking-wider">
+                  <KeyRound className="w-4 h-4" />
+                  <span>
+                    {pick(
+                      'ONE-TIME PASSWORD RECOVERY CODE',
+                      '一次性密码找回恢复码'
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissRecoveryCode}
+                  className="text-[11px] font-mono text-[#8E98A4] hover:text-[#E3E7EB] underline cursor-pointer"
+                >
+                  {pick("I've saved it", '我已保存')}
+                </button>
+              </div>
+              <p className="text-xs text-[#C2CAD3] leading-relaxed">
+                {pick(
+                  'Save this code somewhere safe. It is shown only once and is the only way to reset your password if you forget it.',
+                  '请立即截图或复制保存这串恢复码。它仅显示这一次，若以后忘记密码，可凭此恢复码自助重置密码。'
+                )}
+              </p>
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded bg-[#080B0E] border border-[#D89B3C]/40">
+                <code className="font-mono text-sm tracking-[0.18em] text-[#E3E7EB] select-all">
+                  {pendingRecoveryCode}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyRecoveryCode}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#D89B3C]/20 hover:bg-[#D89B3C]/30 text-[#D89B3C] text-xs font-mono cursor-pointer transition"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{pick('Copied', '已复制')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{pick('Copy', '复制')}</span>
+                    </>
                   )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Guest Progress Merge / Cloud Conflict Prompt */}
+          {user && mergePrompt && (
+            <div
+              data-testid="guest-merge-prompt"
+              className="p-4 rounded border border-[#4FA3B8]/60 bg-[#4FA3B8]/10 space-y-3"
+            >
+              <div className="flex items-center gap-2 text-xs font-mono font-semibold text-[#4FA3B8] uppercase tracking-wider">
+                <GitMerge className="w-4 h-4" />
+                <span>
+                  {mergePrompt.kind === 'conflict'
+                    ? pick(
+                        'LOCAL & CLOUD PROGRESS DETECTED',
+                        '检测到本地游客进度与云端存档'
+                      )
+                    : mergePrompt.kind === 'upload_guest'
+                    ? pick(
+                        'SYNC LOCAL GUEST PROGRESS?',
+                        '是否同步本地游客进度到云端？'
+                      )
+                    : pick('CLOUD SAVE AVAILABLE', '发现云端存档')}
                 </span>
               </div>
-              <p className="text-[#C2CAD3] leading-relaxed">
+
+              {mergePrompt.kind === 'conflict' && (
+                <>
+                  <p className="text-xs text-[#C2CAD3] leading-relaxed">
+                    {pick(
+                      'Choose which progress to keep before automatic cloud sync resumes:',
+                      '在恢复自动云同步前，请选择你要保留哪一份进度（避免误覆盖）：'
+                    )}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono">
+                    <div className="p-2.5 rounded bg-[#080B0E]/80 border border-white/10">
+                      <div className="text-[#D89B3C] mb-1">
+                        {pick('LOCAL BROWSER', '本地浏览器进度')}
+                      </div>
+                      <div className="text-[#E3E7EB]">
+                        {getSceneLabel(currentState.currentScene)}
+                      </div>
+                      <div className="text-[11px] text-[#8E98A4] mt-0.5 tabular-nums">
+                        {currentState.clockTime} ·{' '}
+                        {pick('Evidence', '证据')}{' '}
+                        {currentState.flags.evidence_count}/6
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded bg-[#080B0E]/80 border border-[#4FA3B8]/30">
+                      <div className="text-[#4FA3B8] mb-1">
+                        {pick('CLOUD SAVE', '云端存档')} (
+                        {mergePrompt.cloudTarget.slot})
+                      </div>
+                      <div className="text-[#E3E7EB]">
+                        {getSceneLabel(mergePrompt.cloudTarget.scene)}
+                      </div>
+                      <div className="text-[11px] text-[#8E98A4] mt-0.5 tabular-nums">
+                        {mergePrompt.cloudTarget.clockTime} ·{' '}
+                        {pick('Evidence', '证据')}{' '}
+                        {mergePrompt.cloudTarget.evidenceCount}/6
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        handleMergeLoadCloud(mergePrompt.cloudTarget.slot)
+                      }
+                      className="flex items-center gap-1.5 px-3 py-2 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] text-[#080B0E] font-mono font-semibold text-xs cursor-pointer transition disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{pick('Load Cloud Save', '读取云端存档')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleMergeUploadLocal}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded border border-[#D89B3C]/60 bg-[#D89B3C]/15 hover:bg-[#D89B3C]/25 text-[#E3E7EB] font-mono text-xs cursor-pointer transition disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#D89B3C]" />
+                      <span>
+                        {pick(
+                          'Keep Local & Sync to Cloud',
+                          '保留本地并覆盖云端'
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {mergePrompt.kind === 'upload_guest' && (
+                <>
+                  <p className="text-xs text-[#C2CAD3] leading-relaxed">
+                    {pick(
+                      `You have local progress (${getSceneLabel(
+                        currentState.currentScene
+                      )}, ${
+                        currentState.flags.evidence_count
+                      }/6 evidence). Upload it to your Cloud Auto-Save now?`,
+                      `你当前浏览器已有本地进度（${getSceneLabel(
+                        currentState.currentScene
+                      )}，证据 ${
+                        currentState.flags.evidence_count
+                      }/6）。是否立即同步到你的云端自动存档？`
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleMergeUploadLocal}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded bg-[#469A6C] hover:bg-[#52ad7b] text-[#080B0E] font-mono font-semibold text-xs cursor-pointer transition disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {pick('Upload Local Progress', '同步本地进度到云端')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleDismissMerge}
+                      className="px-3 py-2 rounded border border-white/15 bg-[#12171D] hover:border-white/30 text-xs font-mono text-[#C2CAD3] cursor-pointer transition"
+                    >
+                      {pick('Not Now', '暂不')}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {mergePrompt.kind === 'resume_cloud' && (
+                <>
+                  <p className="text-xs text-[#C2CAD3] leading-relaxed">
+                    {pick(
+                      `Found cloud progress at ${getSceneLabel(
+                        mergePrompt.cloudTarget.scene
+                      )} (${mergePrompt.cloudTarget.clockTime}, ${
+                        mergePrompt.cloudTarget.evidenceCount
+                      }/6 evidence). Resume it now?`,
+                      `检测到云端进度：${getSceneLabel(
+                        mergePrompt.cloudTarget.scene
+                      )}（${mergePrompt.cloudTarget.clockTime}，证据 ${
+                        mergePrompt.cloudTarget.evidenceCount
+                      }/6）。是否立即读取？`
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        handleMergeLoadCloud(mergePrompt.cloudTarget.slot)
+                      }
+                      className="flex items-center gap-1.5 px-3 py-2 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] text-[#080B0E] font-mono font-semibold text-xs cursor-pointer transition disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{pick('Resume Cloud Save', '立即读取云存档')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleDismissMerge}
+                      className="px-3 py-2 rounded border border-white/15 bg-[#12171D] hover:border-white/30 text-xs font-mono text-[#C2CAD3] cursor-pointer transition"
+                    >
+                      {pick('Later', '稍后')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Static hosting fallback notice */}
+          {!cloudAvailable ? (
+            <div className="p-4 rounded border border-white/10 bg-[#12171D] space-y-2">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#D89B3C]">
                 {pick(
-                  'No cloud API server was detected on this host. Your progress is automatically saved in this browser’s local storage. Deploy with the Node.js Express server (`npm start`) to enable cloud accounts and cross-device saves.',
-                  '当前域名未检测到云端后端服务，你的游戏进度仍会自动保存在本机浏览器中。使用内置 Node.js Express 服务（npm start）部署后即可启用账号注册与跨设备云存档。'
+                  'LOCAL BROWSER MODE (STATIC HOST)',
+                  '本地浏览器存档模式（纯静态托管）'
+                )}
+              </div>
+              <p className="text-xs text-[#C2CAD3] leading-relaxed">
+                {pick(
+                  'This deployment is serving static files without the Express cloud backend. Your game progress is saved automatically in this browser, and you can export or import JSON backups below.',
+                  '当前站点为纯静态部署，未连接云存档后端。你的游戏进度会自动保存在当前浏览器中，也可以使用下方的 JSON 导入/导出功能跨设备转移存档。'
                 )}
               </p>
             </div>
           ) : !user ? (
-            /* Login / Register Form */
+            /* Sign-In / Register / Reset Password Panel */
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  data-testid="auth-tab-login"
                   onClick={() => {
                     setAuthTab('login');
                     setErrorMsg(null);
                   }}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded border text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded border text-xs font-mono uppercase tracking-wider cursor-pointer transition ${
                     authTab === 'login'
-                      ? 'border-[#4FA3B8] bg-[#4FA3B8]/20 text-[#E3E7EB] font-semibold'
+                      ? 'border-[#4FA3B8] bg-[#4FA3B8]/15 text-[#E3E7EB]'
                       : 'border-white/10 bg-[#12171D] text-[#8E98A4] hover:text-[#E3E7EB]'
                   }`}
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>{pick('Sign In', '登录账号')}</span>
+                  <span>{pick('Sign In', '登录')}</span>
                 </button>
                 <button
                   type="button"
-                  data-testid="auth-tab-register"
                   onClick={() => {
                     setAuthTab('register');
                     setErrorMsg(null);
                   }}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded border text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded border text-xs font-mono uppercase tracking-wider cursor-pointer transition ${
                     authTab === 'register'
-                      ? 'border-[#4FA3B8] bg-[#4FA3B8]/20 text-[#E3E7EB] font-semibold'
+                      ? 'border-[#4FA3B8] bg-[#4FA3B8]/15 text-[#E3E7EB]'
                       : 'border-white/10 bg-[#12171D] text-[#8E98A4] hover:text-[#E3E7EB]'
                   }`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>{pick('Create Account', '注册新账号')}</span>
+                  <span>{pick('Register', '注册')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('reset');
+                    setErrorMsg(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded border text-xs font-mono uppercase tracking-wider cursor-pointer transition ${
+                    authTab === 'reset'
+                      ? 'border-[#D89B3C] bg-[#D89B3C]/15 text-[#E3E7EB]'
+                      : 'border-white/10 bg-[#12171D] text-[#8E98A4] hover:text-[#E3E7EB]'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{pick('Reset', '找回密码')}</span>
                 </button>
               </div>
 
-              <form
-                onSubmit={handleAuthSubmit}
-                className="p-4 rounded border border-white/10 bg-[#12171D] space-y-3.5"
-              >
+              <form onSubmit={handleAuthSubmit} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-[#8E98A4] mb-1">
-                    {pick('Username (3–24 chars: letters, digits, _ -)', '用户名（3–24 位字母、数字、下划线或连字符）')}
+                  <label className="block text-[11px] font-mono uppercase tracking-wider text-[#8E98A4] mb-1">
+                    {pick('Username (3–24 chars)', '用户名（3–24 位字母/数字/下划线）')}
                   </label>
                   <input
                     type="text"
@@ -289,17 +772,37 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
                     minLength={3}
                     maxLength={24}
                     autoComplete="username"
-                    data-testid="auth-username-input"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder={pick('e.g. eli_ward', '例如：eli_ward')}
-                    className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:border-[#4FA3B8] focus:outline-none"
+                    placeholder={pick('e.g. eli_ward', '例如 eli_ward')}
+                    className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:outline-none focus:border-[#4FA3B8]"
                   />
                 </div>
 
+                {authTab === 'reset' && (
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase tracking-wider text-[#D89B3C] mb-1">
+                      {pick(
+                        'One-Time Recovery Code',
+                        '注册时保存的一次性恢复码'
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={recoveryInput}
+                      onChange={(e) => setRecoveryInput(e.target.value)}
+                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      className="w-full px-3 py-2 rounded border border-[#D89B3C]/40 bg-[#080B0E] text-sm font-mono uppercase tracking-widest text-[#E3E7EB] focus:outline-none focus:border-[#D89B3C]"
+                    />
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-[#8E98A4] mb-1">
-                    {pick('Password (min 6 characters)', '密码（至少 6 位）')}
+                  <label className="block text-[11px] font-mono uppercase tracking-wider text-[#8E98A4] mb-1">
+                    {authTab === 'reset'
+                      ? pick('New Password (min 6 chars)', '新密码（至少 6 位）')
+                      : pick('Password (min 6 chars)', '密码（至少 6 位）')}
                   </label>
                   <input
                     type="password"
@@ -307,19 +810,17 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
                     minLength={6}
                     maxLength={128}
                     autoComplete={
-                      authTab === 'register' ? 'new-password' : 'current-password'
+                      authTab === 'login' ? 'current-password' : 'new-password'
                     }
-                    data-testid="auth-password-input"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••"
-                    className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:border-[#4FA3B8] focus:outline-none"
+                    className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:outline-none focus:border-[#4FA3B8]"
                   />
                 </div>
 
-                {authTab === 'register' && (
+                {(authTab === 'register' || authTab === 'reset') && (
                   <div>
-                    <label className="block text-[11px] font-mono uppercase text-[#8E98A4] mb-1">
+                    <label className="block text-[11px] font-mono uppercase tracking-wider text-[#8E98A4] mb-1">
                       {pick('Confirm Password', '确认密码')}
                     </label>
                     <input
@@ -328,70 +829,58 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
                       minLength={6}
                       maxLength={128}
                       autoComplete="new-password"
-                      data-testid="auth-confirm-password-input"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••"
-                      className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:border-[#4FA3B8] focus:outline-none"
+                      className="w-full px-3 py-2 rounded border border-white/15 bg-[#080B0E] text-sm font-mono text-[#E3E7EB] focus:outline-none focus:border-[#4FA3B8]"
                     />
-                  </div>
-                )}
-
-                {errorMsg && (
-                  <div className="flex items-center gap-2 p-2.5 rounded border border-[#C94B4B]/50 bg-[#C94B4B]/10 text-xs text-[#E07A7A]">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{errorMsg}</span>
                   </div>
                 )}
 
                 <button
                   type="submit"
                   disabled={busy}
-                  data-testid="auth-submit-btn"
-                  className="w-full py-2.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] disabled:opacity-50 text-[#080B0E] font-mono font-semibold text-xs uppercase tracking-wider transition cursor-pointer"
+                  className="w-full py-2.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] disabled:opacity-50 text-[#080B0E] font-mono font-semibold text-xs uppercase tracking-[0.16em] transition cursor-pointer"
                 >
                   {busy
-                    ? pick('Please wait...', '处理中...')
+                    ? pick('PROCESSING...', '处理中...')
                     : authTab === 'register'
-                    ? pick('Create Account & Enable Cloud Saves', '注册并开启云端存档')
-                    : pick('Sign In', '立即登录')}
+                    ? pick('CREATE ACCOUNT & SYNC', '创建账号并开启云存档')
+                    : authTab === 'reset'
+                    ? pick('RESET PASSWORD & SIGN IN', '重置密码并登录')
+                    : pick('SIGN IN TO CLOUD SAVES', '登录读取云存档')}
                 </button>
               </form>
 
               <p className="text-[11px] text-[#8E98A4] leading-relaxed">
                 {pick(
-                  'You can also play as a guest using local browser storage. Signing in unlocks 1 auto-sync cloud slot and 3 manual cloud save slots accessible from any device.',
-                  '你也可以不登录直接以游客身份在本地浏览器游玩。登录后将解锁 1 个自动云存档槽位与 3 个手动云存档槽位，支持跨设备随时读档续玩。'
+                  'Signing in is optional — guest play stays saved locally in this browser. Registering gives you a one-time recovery code and 4 cloud save slots across devices.',
+                  '登录为可选项：游客进度仍保存在本机浏览器。注册账号后将获得一次性密码恢复码，并可在多设备间同步 4 个云存档槽位。'
                 )}
               </p>
             </div>
           ) : (
-            /* Signed-in Cloud Save Manager */
+            /* Signed-In Account & 4 Cloud Save Slots */
             <div className="space-y-4">
-              {/* Signed-in Account Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded border border-[#469A6C]/40 bg-[#0D1814]">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full border border-[#469A6C]/60 bg-[#080B0E] flex items-center justify-center text-[#469A6C]">
-                    <User className="w-4 h-4" />
+              {/* Account Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded border border-[#469A6C]/40 bg-[#469A6C]/10">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-[#4FA3B8]/20 border border-[#4FA3B8]/50 flex items-center justify-center">
+                    <User className="w-4 h-4 text-[#4FA3B8]" />
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-[#E3E7EB] font-mono">
+                    <div className="text-sm font-mono font-semibold text-[#E3E7EB]">
                       {user.username}
                     </div>
-                    <div className="text-[11px] font-mono text-[#8E98A4] flex items-center gap-2">
-                      <span className="text-[#469A6C]">
-                        {storageMode === 'postgres'
-                          ? pick('PostgreSQL Cloud DB', 'PostgreSQL 云数据库')
-                          : pick('Server Storage Active', '服务器存储已连接')}
-                      </span>
-                      <span>·</span>
-                      <span>
-                        {syncStatus === 'saving'
-                          ? pick('Syncing...', '同步中...')
-                          : syncStatus === 'saved'
-                          ? pick('Synced', '已同步')
-                          : pick('Ready', '就绪')}
-                      </span>
+                    <div className="text-[11px] font-mono text-[#8E98A4]">
+                      {storageMode === 'postgres'
+                        ? pick('Cloud DB: PostgreSQL', '云端存储：PostgreSQL')
+                        : pick('Cloud DB: Local Server', '云端存储：服务端文件')}{' '}
+                      ·{' '}
+                      {syncStatus === 'saving'
+                        ? pick('Syncing...', '正在同步...')
+                        : syncStatus === 'saved'
+                        ? pick('Synced', '已同步')
+                        : pick('Ready', '就绪')}
                     </div>
                   </div>
                 </div>
@@ -401,17 +890,16 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => refreshSaves().catch(() => {})}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8] text-xs font-mono text-[#C2CAD3] cursor-pointer transition"
+                    title={pick('Refresh Cloud Saves', '刷新云存档列表')}
+                    className="p-2 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8]/60 text-[#C2CAD3] hover:text-[#E3E7EB] transition cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>{pick('Refresh', '刷新')}</span>
                   </button>
                   <button
                     type="button"
                     disabled={busy}
-                    data-testid="auth-logout-btn"
-                    onClick={() => logout()}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#C94B4B]/50 bg-[#1B1012] hover:bg-[#C94B4B]/20 text-xs font-mono text-[#E07A7A] cursor-pointer transition"
+                    onClick={handleLogout}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/15 bg-[#12171D] hover:border-[#C94B4B]/60 text-xs font-mono text-[#C2CAD3] hover:text-[#E3E7EB] transition cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>{pick('Sign Out', '退出登录')}</span>
@@ -419,107 +907,71 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
                 </div>
               </div>
 
-              {errorMsg && (
-                <div className="flex items-center gap-2 p-2.5 rounded border border-[#C94B4B]/50 bg-[#C94B4B]/10 text-xs text-[#E07A7A]">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {noticeMsg && (
-                <div className="flex items-center gap-2 p-2.5 rounded border border-[#469A6C]/50 bg-[#469A6C]/10 text-xs text-[#469A6C]">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{noticeMsg}</span>
-                </div>
-              )}
-
               {/* 4 Cloud Save Slots */}
               <div className="space-y-2.5">
-                {SLOTS.map((slotMeta) => {
-                  const existing = saves.find((s) => s.slot === slotMeta.id);
-                  const sceneInfo = existing
-                    ? SCENE_LABELS[existing.scene]
-                    : null;
-
+                {SLOTS.map((slotDef) => {
+                  const existing = saves.find((s) => s.slot === slotDef.id);
                   return (
                     <div
-                      key={slotMeta.id}
-                      data-testid={`cloud-slot-${slotMeta.id}`}
-                      className="p-3.5 rounded border border-white/10 bg-[#12171D] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      key={slotDef.id}
+                      data-testid={`cloud-slot-${slotDef.id}`}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded border border-white/10 bg-[#12171D]"
                     >
-                      <div className="space-y-1 min-w-0">
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-semibold text-[#4FA3B8]">
-                            {pick(slotMeta.en, slotMeta.zh)}
+                          <span className="text-xs font-mono font-semibold text-[#E3E7EB]">
+                            {pick(slotDef.en, slotDef.zh)}
                           </span>
-                          {slotMeta.isAuto && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#4FA3B8]/15 text-[#4FA3B8]">
-                              {pick('AUTO', '自动同步')}
+                          {slotDef.isAuto && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#4FA3B8]/15 text-[#4FA3B8] text-[10px] font-mono uppercase">
+                              AUTO
                             </span>
                           )}
                         </div>
                         {existing ? (
-                          <div className="text-xs font-mono text-[#C2CAD3] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                            <span>
-                              {sceneInfo
-                                ? pick(sceneInfo.en, sceneInfo.zh)
-                                : existing.scene}
-                            </span>
-                            <span className="text-[#8E98A4]">·</span>
-                            <span className="text-[#D89B3C]">
-                              {existing.clockTime}
-                            </span>
-                            <span className="text-[#8E98A4]">·</span>
-                            <span className="text-[#469A6C]">
-                              {pick('Evidence', '证据')} {existing.evidenceCount}
-                              /6
-                            </span>
-                            <span className="text-[#8E98A4]">·</span>
-                            <span className="text-[#8E98A4]">
-                              {formatTime(existing.updatedAt)}
-                            </span>
+                          <div className="text-[11px] font-mono text-[#8E98A4] mt-1 tabular-nums">
+                            {getSceneLabel(existing.scene)} ·{' '}
+                            {existing.clockTime} ·{' '}
+                            {pick('Evidence', '证据')}{' '}
+                            {existing.evidenceCount}/6 ·{' '}
+                            {formatDate(existing.updatedAt)}
                           </div>
                         ) : (
-                          <div className="text-xs font-mono text-[#8E98A4]">
-                            {pick('Empty slot', '空槽位')}
+                          <div className="text-[11px] font-mono text-[#8E98A4]/70 mt-1">
+                            {pick('Empty Slot', '空存档槽')}
                           </div>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5">
                         {canSaveCurrent && (
                           <button
                             type="button"
                             disabled={busy}
-                            data-testid={`save-slot-${slotMeta.id}-btn`}
-                            onClick={() => handleSaveSlot(slotMeta.id)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#4FA3B8] hover:bg-[#5eb3c8] disabled:opacity-50 text-[#080B0E] font-mono font-semibold text-xs transition cursor-pointer"
+                            onClick={() => handleSaveSlot(slotDef.id)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#4FA3B8]/50 bg-[#4FA3B8]/10 hover:bg-[#4FA3B8]/20 text-xs font-mono text-[#E3E7EB] transition cursor-pointer disabled:opacity-50"
                           >
-                            <Save className="w-3.5 h-3.5" />
+                            <Save className="w-3.5 h-3.5 text-[#4FA3B8]" />
                             <span>{pick('Save', '存档')}</span>
                           </button>
                         )}
-
                         {existing && (
                           <>
                             <button
                               type="button"
                               disabled={busy}
-                              data-testid={`load-slot-${slotMeta.id}-btn`}
-                              onClick={() => handleLoadSlot(slotMeta.id)}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#469A6C]/60 bg-[#0E1915] hover:bg-[#469A6C]/20 disabled:opacity-50 text-[#469A6C] font-mono font-semibold text-xs transition cursor-pointer"
+                              onClick={() => handleLoadSlot(slotDef.id)}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#469A6C]/20 hover:bg-[#469A6C]/30 border border-[#469A6C]/50 text-xs font-mono text-[#E3E7EB] transition cursor-pointer disabled:opacity-50"
                             >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>{pick('Load', '读档')}</span>
+                              <Download className="w-3.5 h-3.5 text-[#469A6C]" />
+                              <span>{pick('Load', '读取')}</span>
                             </button>
-
                             <button
                               type="button"
                               disabled={busy}
-                              data-testid={`delete-slot-${slotMeta.id}-btn`}
-                              onClick={() => handleDeleteSlot(slotMeta.id)}
-                              title={pick('Delete save', '删除存档')}
-                              className="p-1.5 rounded border border-white/10 hover:border-[#C94B4B]/60 text-[#8E98A4] hover:text-[#E07A7A] transition cursor-pointer"
+                              onClick={() => handleDeleteSlot(slotDef.id)}
+                              title={pick('Delete Slot', '删除存档')}
+                              className="p-1.5 rounded border border-white/10 hover:border-[#C94B4B]/60 text-[#8E98A4] hover:text-[#C94B4B] transition cursor-pointer disabled:opacity-50"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -532,17 +984,54 @@ export const AccountSavesModal: React.FC<AccountSavesModalProps> = ({
               </div>
             </div>
           )}
-        </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end px-5 py-3 bg-[#12171D] border-t border-white/10">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded border border-white/15 bg-[#080B0E] hover:border-[#4FA3B8] text-[#E3E7EB] font-mono text-xs uppercase tracking-wider transition cursor-pointer"
-          >
-            {pick('Close', '关闭')}
-          </button>
+          {/* Always-Available Local JSON Backup (Export / Import) */}
+          <div className="pt-3 border-t border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded border border-white/10 bg-[#0E1319]">
+              <div className="flex items-center gap-2.5">
+                <FileJson className="w-4 h-4 text-[#4FA3B8] shrink-0" />
+                <div>
+                  <div className="text-xs font-mono font-semibold text-[#E3E7EB]">
+                    {pick('LOCAL JSON BACKUP', '本地 JSON 存档备份')}
+                  </div>
+                  <div className="text-[11px] text-[#8E98A4]">
+                    {pick(
+                      'Export your current progress as a file or restore from a backup.',
+                      '将当前进度导出为文件保存，或从历史备份文件恢复。'
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="export-save-json-btn"
+                  onClick={handleExportJson}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/15 bg-[#12171D] hover:border-[#4FA3B8]/60 text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#4FA3B8]" />
+                  <span>{pick('Export JSON', '导出存档')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="import-save-json-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/15 bg-[#12171D] hover:border-[#469A6C]/60 text-xs font-mono text-[#E3E7EB] transition cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#469A6C]" />
+                  <span>{pick('Import JSON', '导入存档')}</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportFileChange}
+                  className="hidden"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

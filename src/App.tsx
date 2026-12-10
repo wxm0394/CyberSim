@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useCallback, useRef } from 'react';
 import {
   ComputerAppId,
   DeadAirState,
@@ -51,19 +51,30 @@ import { TitleScreen } from './components/TitleScreen';
 import { CinematicSceneView } from './scenes/CinematicSceneView';
 import { PhoneOverlay } from './ui/PhoneOverlay';
 import { DialogueOverlay } from './ui/DialogueOverlay';
-import { JournalModal } from './ui/JournalModal';
-import { KnowledgeCodex } from './ui/KnowledgeCodex';
 import { SettingsModal } from './ui/SettingsModal';
-import { AccountSavesModal } from './ui/AccountSavesModal';
 import { useCloud } from './cloud/CloudContext';
-import { VirtualDesktopModal } from './computer/VirtualDesktopModal';
+
+const JournalModal = lazy(() =>
+  import('./ui/JournalModal').then((m) => ({ default: m.JournalModal }))
+);
+const KnowledgeCodex = lazy(() =>
+  import('./ui/KnowledgeCodex').then((m) => ({ default: m.KnowledgeCodex }))
+);
+const AccountSavesModal = lazy(() =>
+  import('./ui/AccountSavesModal').then((m) => ({ default: m.AccountSavesModal }))
+);
+const VirtualDesktopModal = lazy(() =>
+  import('./computer/VirtualDesktopModal').then((m) => ({
+    default: m.VirtualDesktopModal,
+  }))
+);
 import { ForensicTimelineView } from './components/ForensicTimelineView';
 import { RotateCcw, Eye, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
 
 export default function App() {
   const { pick, translateFirstChoice } = useLanguage();
   const [state, setState] = useState<DeadAirState>(() => loadDeadAirState());
-  const { user, cloudAvailable, saveToSlot } = useCloud();
+  const { user, cloudAvailable, cloudSyncPaused, saveToSlot } = useCloud();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const lastAutoSavedRef = useRef<string>('');
@@ -78,9 +89,9 @@ export default function App() {
     saveDeadAirState(state);
   }, [state]);
 
-  // Debounced cloud auto-save when signed in and playing
+  // Debounced cloud auto-save when signed in and playing (paused during merge conflict prompt)
   useEffect(() => {
-    if (!user || !cloudAvailable) return;
+    if (!user || !cloudAvailable || cloudSyncPaused) return;
     if (state.shellState !== 'playing' && state.shellState !== 'gameover') {
       return;
     }
@@ -98,7 +109,7 @@ export default function App() {
     }, 2500);
 
     return () => window.clearTimeout(timer);
-  }, [user, cloudAvailable, state, saveToSlot]);
+  }, [user, cloudAvailable, cloudSyncPaused, state, saveToSlot]);
 
   const handleStartGame = useCallback(() => {
     soundFX.playTone('click', state.soundEnabled);
@@ -351,12 +362,14 @@ export default function App() {
           />
         )}
         {accountOpen && (
-          <AccountSavesModal
-            currentState={state}
-            canSaveCurrent={hasSavedProgress}
-            onLoadCloudState={handleLoadCloudState}
-            onClose={() => setAccountOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <AccountSavesModal
+              currentState={state}
+              canSaveCurrent={hasSavedProgress}
+              onLoadCloudState={handleLoadCloudState}
+              onClose={() => setAccountOpen(false)}
+            />
+          </Suspense>
         )}
       </>
     );
@@ -425,13 +438,15 @@ export default function App() {
 
       {/* Investigation Notebook & Visual Forensic Timeline Overlay */}
       {state.activeOverlay === 'JOURNAL' && (
-        <JournalModal
-          state={state}
-          onCorrelateTimeline={onCorrelateTimeline}
-          onClose={() =>
-            setState((prev) => ({ ...prev, activeOverlay: 'NONE' }))
-          }
-        />
+        <Suspense fallback={null}>
+          <JournalModal
+            state={state}
+            onCorrelateTimeline={onCorrelateTimeline}
+            onClose={() =>
+              setState((prev) => ({ ...prev, activeOverlay: 'NONE' }))
+            }
+          />
+        </Suspense>
       )}
 
       {/* Standalone Field Manual & Network Lab Overlay [M] */}
@@ -441,27 +456,30 @@ export default function App() {
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 md:p-6"
         >
           <div className="w-full max-w-6xl h-[88vh] rounded-lg border border-[#469A6C]/50 bg-[#080B0E] shadow-2xl overflow-hidden flex flex-col">
-            <KnowledgeCodex
-              state={state}
-              onSelectSourceTrack={onSelectLearningSourceTrackHandler}
-              onSelectCategory={onSelectLearningCategoryHandler}
-              onSelectLesson={onSelectLearningLessonHandler}
-              onOpenLab={onOpenNetworkLabHandler}
-              onCloseLab={onCloseNetworkLabHandler}
-              onExecuteDiagnostic={onExecuteLabDiagnosticHandler}
-              onSubmitResolution={onSubmitLabResolutionHandler}
-              onApplyToStory={onApplyLessonToStoryHandler}
-              onCloseOverlay={() =>
-                setState((prev) => ({ ...prev, activeOverlay: 'NONE' }))
-              }
-            />
+            <Suspense fallback={null}>
+              <KnowledgeCodex
+                state={state}
+                onSelectSourceTrack={onSelectLearningSourceTrackHandler}
+                onSelectCategory={onSelectLearningCategoryHandler}
+                onSelectLesson={onSelectLearningLessonHandler}
+                onOpenLab={onOpenNetworkLabHandler}
+                onCloseLab={onCloseNetworkLabHandler}
+                onExecuteDiagnostic={onExecuteLabDiagnosticHandler}
+                onSubmitResolution={onSubmitLabResolutionHandler}
+                onApplyToStory={onApplyLessonToStoryHandler}
+                onCloseOverlay={() =>
+                  setState((prev) => ({ ...prev, activeOverlay: 'NONE' }))
+                }
+              />
+            </Suspense>
           </div>
         </div>
       )}
 
       {/* Diegetic In-World Workstation OS Overlay (Strictly guarded to Apartment 4B scenes) */}
       {state.activeOverlay === 'COMPUTER' && canAccessWorkstation(state) && (
-        <VirtualDesktopModal
+        <Suspense fallback={null}>
+          <VirtualDesktopModal
           state={state}
           onSelectApp={onSelectComputerApp}
           onInspectFile={onInspectFile}
@@ -480,6 +498,7 @@ export default function App() {
             setState((prev) => ({ ...prev, activeOverlay: 'NONE' }))
           }
         />
+        </Suspense>
       )}
 
       {/* Settings Modal (Accessible Anytime) */}
@@ -493,12 +512,14 @@ export default function App() {
 
       {/* Account & Cloud Saves Modal (Accessible Anytime) */}
       {accountOpen && (
-        <AccountSavesModal
-          currentState={state}
-          canSaveCurrent={true}
-          onLoadCloudState={handleLoadCloudState}
-          onClose={() => setAccountOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <AccountSavesModal
+            currentState={state}
+            canSaveCurrent={true}
+            onLoadCloudState={handleLoadCloudState}
+            onClose={() => setAccountOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Chapter 1 Multi-Ending Settlement Finale Modal */}

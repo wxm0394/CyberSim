@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   ComputerAppId,
   DeadAirState,
@@ -54,6 +54,8 @@ import { DialogueOverlay } from './ui/DialogueOverlay';
 import { JournalModal } from './ui/JournalModal';
 import { KnowledgeCodex } from './ui/KnowledgeCodex';
 import { SettingsModal } from './ui/SettingsModal';
+import { AccountSavesModal } from './ui/AccountSavesModal';
+import { useCloud } from './cloud/CloudContext';
 import { VirtualDesktopModal } from './computer/VirtualDesktopModal';
 import { ForensicTimelineView } from './components/ForensicTimelineView';
 import { RotateCcw, Eye, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
@@ -61,17 +63,42 @@ import { RotateCcw, Eye, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
 export default function App() {
   const { pick, translateFirstChoice } = useLanguage();
   const [state, setState] = useState<DeadAirState>(() => loadDeadAirState());
+  const { user, cloudAvailable, saveToSlot } = useCloud();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const lastAutoSavedRef = useRef<string>('');
 
   // Sync document.body.dataset.state for automated shell handshake
   useEffect(() => {
     document.body.dataset.state = state.shellState;
   }, [state.shellState]);
 
-  // Persist state changes
+  // Persist state changes locally
   useEffect(() => {
     saveDeadAirState(state);
   }, [state]);
+
+  // Debounced cloud auto-save when signed in and playing
+  useEffect(() => {
+    if (!user || !cloudAvailable) return;
+    if (state.shellState !== 'playing' && state.shellState !== 'gameover') {
+      return;
+    }
+    const serialized = JSON.stringify(state);
+    if (serialized === lastAutoSavedRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      saveToSlot('autosave', state)
+        .then(() => {
+          lastAutoSavedRef.current = serialized;
+        })
+        .catch(() => {
+          // Silent fallback: local save remains intact
+        });
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [user, cloudAvailable, state, saveToSlot]);
 
   const handleStartGame = useCallback(() => {
     soundFX.playTone('click', state.soundEnabled);
@@ -107,11 +134,40 @@ export default function App() {
     setSettingsOpen(true);
   }, [state.soundEnabled]);
 
+  const handleOpenAccount = useCallback(() => {
+    soundFX.playTone('click', state.soundEnabled);
+    setAccountOpen(true);
+  }, [state.soundEnabled]);
+
+  const handleLoadCloudState = useCallback(
+    (loaded: DeadAirState) => {
+      soundFX.playTone('evidence', state.soundEnabled);
+      const nextState: DeadAirState = {
+        ...loaded,
+        shellState:
+          loaded.shellState === 'title' ? 'playing' : loaded.shellState,
+        activeOverlay: 'NONE',
+      };
+      saveDeadAirState(nextState);
+      lastAutoSavedRef.current = JSON.stringify(nextState);
+      setState(nextState);
+      setAccountOpen(false);
+    },
+    [state.soundEnabled]
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (accountOpen) {
+        if (e.key === 'Escape') {
+          setAccountOpen(false);
+        }
+        return;
+      }
 
       if (settingsOpen) {
         if (e.key === 'Escape') {
@@ -164,6 +220,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    accountOpen,
     settingsOpen,
     state.shellState,
     state.currentScene,
@@ -284,12 +341,21 @@ export default function App() {
           onResetAndStart={handleResetAndStart}
           onToggleSound={handleToggleSound}
           onOpenSettings={handleOpenSettings}
+          onOpenAccount={handleOpenAccount}
         />
         {settingsOpen && (
           <SettingsModal
             soundEnabled={state.soundEnabled}
             onToggleSound={handleToggleSound}
             onClose={() => setSettingsOpen(false)}
+          />
+        )}
+        {accountOpen && (
+          <AccountSavesModal
+            currentState={state}
+            canSaveCurrent={hasSavedProgress}
+            onLoadCloudState={handleLoadCloudState}
+            onClose={() => setAccountOpen(false)}
           />
         )}
       </>
@@ -322,6 +388,7 @@ export default function App() {
           setState((prev) => ({ ...prev, activeOverlay: 'FIELD_MANUAL' }));
         }}
         onOpenSettings={handleOpenSettings}
+        onOpenAccount={handleOpenAccount}
         onTransitionScene={onTransitionScene}
         onToggleSound={handleToggleSound}
         onToggleDebugMode={handleToggleDebugMode}
@@ -421,6 +488,16 @@ export default function App() {
           soundEnabled={state.soundEnabled}
           onToggleSound={handleToggleSound}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {/* Account & Cloud Saves Modal (Accessible Anytime) */}
+      {accountOpen && (
+        <AccountSavesModal
+          currentState={state}
+          canSaveCurrent={true}
+          onLoadCloudState={handleLoadCloudState}
+          onClose={() => setAccountOpen(false)}
         />
       )}
 

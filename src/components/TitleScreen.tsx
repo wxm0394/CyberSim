@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Settings, Cloud, User } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useCloud } from '../cloud/CloudContext';
 
 interface TitleScreenProps {
   hasSavedProgress: boolean;
@@ -9,6 +10,7 @@ interface TitleScreenProps {
   onResetAndStart: () => void;
   onToggleSound: () => void;
   onOpenSettings: () => void;
+  onOpenAccount: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -18,8 +20,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onResetAndStart,
   onToggleSound,
   onOpenSettings,
+  onOpenAccount,
 }) => {
   const { isZh, pick } = useLanguage();
+  const { user, cloudAvailable } = useCloud();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -141,6 +145,33 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="title-account-btn"
+            onClick={onOpenAccount}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded border text-xs font-mono transition cursor-pointer ${
+              user
+                ? 'border-[#469A6C]/60 bg-[#469A6C]/15 text-[#E3E7EB] hover:border-[#469A6C]'
+                : 'border-white/15 bg-[#12171D]/80 hover:border-[#4FA3B8]/60 text-[#E3E7EB]'
+            }`}
+          >
+            {user ? (
+              <>
+                <Cloud className="w-3.5 h-3.5 text-[#469A6C]" />
+                <span>{user.username}</span>
+              </>
+            ) : (
+              <>
+                <User className="w-3.5 h-3.5 text-[#4FA3B8]" />
+                <span>
+                  {cloudAvailable
+                    ? pick('ACCOUNT / SAVES', '账号与云存档')
+                    : pick('CLOUD SAVES', '云存档')}
+                </span>
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             data-testid="title-settings-btn"

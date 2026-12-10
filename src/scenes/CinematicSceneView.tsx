@@ -6,6 +6,7 @@ import {
   hasMothArchiveKey,
 } from '../game/storyEngine';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useCloud } from '../cloud/CloudContext';
 import {
   Smartphone,
   Terminal,
@@ -21,6 +22,8 @@ import {
   CheckCircle2,
   Wrench,
   Settings,
+  Cloud,
+  User,
 } from 'lucide-react';
 
 interface CinematicSceneViewProps {
@@ -32,6 +35,7 @@ interface CinematicSceneViewProps {
   onOpenJournal: () => void;
   onOpenFieldManual: () => void;
   onOpenSettings: () => void;
+  onOpenAccount: () => void;
   onTransitionScene: (scene: SceneId, forceDebug?: boolean) => void;
   onToggleSound: () => void;
   onToggleDebugMode: () => void;
@@ -92,12 +96,14 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
   onOpenJournal,
   onOpenFieldManual,
   onOpenSettings,
+  onOpenAccount,
   onTransitionScene,
   onToggleSound,
   onToggleDebugMode,
   onResetGame,
 }) => {
   const { pick, translateObjective, translateMonologue } = useLanguage();
+  const { user, syncStatus, cloudAvailable } = useCloud();
   const currentHotspots = state.hotspots[state.currentScene] || [];
   const selectedHotspot: SceneHotspot | undefined = currentHotspots.find(
     (h) => h.id === state.selectedHotspotId
@@ -164,6 +170,43 @@ export const CinematicSceneView: React.FC<CinematicSceneViewProps> = ({
               <span>DEV</span>
             </button>
           )}
+          <button
+            type="button"
+            data-testid="hud-account-btn"
+            onClick={onOpenAccount}
+            title={pick('Account & Cloud Saves', '账号与云存档')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-mono transition cursor-pointer ${
+              user
+                ? 'border-[#469A6C]/50 bg-[#469A6C]/15 text-[#E3E7EB] hover:border-[#469A6C]'
+                : 'border-white/10 bg-[#12171D] hover:border-[#4FA3B8]/60 text-[#C2CAD3] hover:text-[#E3E7EB]'
+            }`}
+          >
+            {user ? (
+              <>
+                <Cloud
+                  className={`w-3.5 h-3.5 ${
+                    syncStatus === 'saving'
+                      ? 'text-[#D89B3C] animate-pulse'
+                      : syncStatus === 'error'
+                      ? 'text-[#C94B4B]'
+                      : 'text-[#469A6C]'
+                  }`}
+                />
+                <span className="hidden sm:inline max-w-[110px] truncate">
+                  {user.username}
+                </span>
+              </>
+            ) : (
+              <>
+                <User className="w-3.5 h-3.5 text-[#4FA3B8]" />
+                <span className="hidden sm:inline">
+                  {cloudAvailable
+                    ? pick('Account', '账号存档')
+                    : pick('Cloud', '云存档')}
+                </span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             data-testid="hud-settings-btn"
